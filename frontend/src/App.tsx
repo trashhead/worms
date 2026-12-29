@@ -1,6 +1,6 @@
 import { Alert, Box, CircularProgress, Snackbar } from "@mui/material"
 import { useEffect, useState } from "react"
-import type { User } from "../../shared/types"
+import type { Session, User } from "../../shared/types"
 import { GameScreen } from "./components/GameScreen"
 import { Home } from "./components/Home"
 import { Welcome } from "./components/Welcome"
@@ -11,11 +11,19 @@ import { socket } from "./lib/socket"
 export function App() {
   const path = usePath()
   const [user, setUser] = useState<User | null | undefined>(undefined)
+  const [providers, setProviders] = useState<Session["providers"]>({ google: false, guest: true })
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     api.me().then(
-      ({ user }) => setUser(user),
+      ({ user, providers }) => {
+        setProviders(providers)
+        setUser(user)
+        if (new URLSearchParams(location.search).get("login") === "failed") {
+          setError("Inloggningen med Google misslyckades")
+          navigate(location.pathname, true)
+        }
+      },
       () => setError("Når inte servern"),
     )
   }, [])
@@ -46,11 +54,11 @@ export function App() {
           <CircularProgress />
         </Box>
       ) : !user ? (
-        <Welcome onDone={setUser} onError={setError} invited={!!invite} />
+        <Welcome providers={providers} onDone={setUser} onError={setError} invited={!!invite} />
       ) : gameId ? (
         <GameScreen key={gameId} gameId={gameId} user={user} onError={setError} />
       ) : (
-        <Home user={user} onError={setError} />
+        <Home user={user} providers={providers} onError={setError} />
       )}
       <Snackbar open={!!error} autoHideDuration={5000} onClose={() => setError(null)} anchorOrigin={{ vertical: "top", horizontal: "center" }}>
         <Alert severity="warning" variant="filled" onClose={() => setError(null)}>

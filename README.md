@@ -18,6 +18,12 @@ Installation som app kräver HTTPS, alltså en driftsatt version.
 
 `bun test` kör testerna, `bun run typecheck` typkontrollen och `bun run build && bun run start` produktionsläget.
 
+## Google-inloggning
+
+Skapa en OAuth-klient (webbapp) i Google Cloud Console med callback-adressen
+`https://kuddkrig.trashhead.se/api/auth/google/callback`, lokalt
+`http://localhost:5173/api/auth/google/callback`. Lägg de tre variablerna i `.env`.
+
 ## Så spelar man
 
 - **Nytt spel** ger en länk, QR-kod och spelkod. 2–4 spelare, tre mjukisar var.
@@ -42,6 +48,8 @@ Servern simulerar allt och klienten ritar. Banan byggs av ett seed plus en lista
 | --- | --- |
 | `PORT` | `3000` |
 | `DATABASE_PATH` | `kuddkrig.sqlite` (`/data/kuddkrig.sqlite` i Docker) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | tomma: Google-knappen visas inte |
+| `ALLOW_GUESTS` | `true`. Sätt `false` för att kräva Google-inloggning |
 | `NODE_ENV` | `production` ger säkra kakor och kontroll av WebSocket-ursprung |
 
 Kör en (1) instans: pågående turer ligger i minnet.

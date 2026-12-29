@@ -1,9 +1,16 @@
-import { Box, Button, Card, CardContent, Stack, TextField, Typography } from "@mui/material"
+import { Box, Button, Card, CardContent, Divider, Stack, TextField, Typography } from "@mui/material"
 import { useState } from "react"
-import type { User } from "../../../shared/types"
-import { api } from "../lib/api"
+import type { Session, User } from "../../../shared/types"
+import { api, googleSignInUrl } from "../lib/api"
 
-export function Welcome(props: { invited: boolean; onDone: (user: User) => void; onError: (message: string) => void }) {
+interface Props {
+  invited: boolean
+  providers: Session["providers"]
+  onDone: (user: User) => void
+  onError: (message: string) => void
+}
+
+export function Welcome(props: Props) {
   const [name, setName] = useState("")
 
   return (
@@ -22,12 +29,22 @@ export function Welcome(props: { invited: boolean; onDone: (user: User) => void;
             <img src="/favicon.svg" alt="" width={96} height={96} />
             <Typography variant="h4" sx={{ fontWeight: 800 }}>Kuddkrig</Typography>
             <Typography color="text.secondary" sx={{ textAlign: "center" }}>
-              {props.invited ? "Du är inbjuden! Vad heter du?" : "Vad heter du?"}
+              {props.invited ? "Du är inbjuden!" : "Turbaserat mjukisdjurskrig"}
             </Typography>
-            <TextField fullWidth autoFocus label="Namn" value={name} onChange={(event) => setName(event.target.value)} slotProps={{ htmlInput: { maxLength: 20 } }} />
-            <Button fullWidth type="submit" variant="contained" size="large" disabled={!name.trim()}>
-              Spela
-            </Button>
+            {props.providers.google && (
+              <Button fullWidth variant="contained" size="large" href={googleSignInUrl()}>
+                Logga in med Google
+              </Button>
+            )}
+            {props.providers.google && props.providers.guest && <Divider flexItem>eller</Divider>}
+            {props.providers.guest && (
+              <>
+                <TextField fullWidth label="Ditt namn" value={name} onChange={(event) => setName(event.target.value)} slotProps={{ htmlInput: { maxLength: 20 } }} />
+                <Button fullWidth type="submit" variant={props.providers.google ? "outlined" : "contained"} size="large" disabled={!name.trim()}>
+                  Spela som gäst
+                </Button>
+              </>
+            )}
           </Stack>
         </CardContent>
       </Card>

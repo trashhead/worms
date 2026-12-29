@@ -2,6 +2,21 @@ import { afterAll, expect, test } from "bun:test"
 import type { ServerMessage } from "../shared/protocol"
 
 process.env.DATABASE_PATH = ":memory:"
+process.env.GOOGLE_CLIENT_ID = "test-client"
+process.env.GOOGLE_CLIENT_SECRET = "test-secret"
+process.env.GOOGLE_REDIRECT_URI = "http://localhost/api/auth/google/callback"
+
+// Stand in for Google: the sign-in code is used as the Google user id.
+const realFetch = globalThis.fetch
+globalThis.fetch = (async (input: any, init?: any) => {
+  const url = String(input)
+  if (url.startsWith("https://oauth2.googleapis.com/")) return Response.json({ access_token: init.body.get("code") })
+  if (url.startsWith("https://openidconnect.googleapis.com/")) {
+    const sub = init.headers.authorization.slice("Bearer ".length)
+    return Response.json({ sub, email: `${sub}@example.com`, given_name: "Gina" })
+  }
+  return realFetch(input, init)
+}) as typeof fetch
 const { startServer } = await import("../src/app")
 const { server, stop } = startServer(0)
 await new Promise((resolve) => (server.listening ? resolve(null) : server.once("listening", resolve)))
@@ -104,3 +119,47 @@ for (const whoGivesUp of ["current", "other"] as const) {
     expect(game.winnerSeat).toBe(1 - seat)
   })
 }
+
+/** Goes through the redirect to Google and back, returning the new session cookie. */
+async function googleSignIn(code: string, cookie = "", returnTo = "/join/ABCDE") {
+  const start = await fetch(`${base}/api/auth/google?returnTo=${encodeURIComponent(returnTo)}`, { redirect: "manual" })
+  const state = new URL(start.headers.get("location")!).searchParams.get("state")!
+  const stateCookie = start.headers.get("set-cookie")!.split(";")[0]!
+  const done = await fetch(`${base}/api/auth/google/callback?code=${code}&state=${state}`, {
+    redirect: "manual",
+    headers: { cookie: [cookie, stateCookie].filter(Boolean).join("; ") },
+  })
+  const session = done.headers.getSetCookie().find((value) => value.startsWith("kk_session="))!.split(";")[0]!
+  return { session, location: done.headers.get("location") }
+}
+
+async function me(cookie: string) {
+  return ((await (await fetch(`${base}/api/auth/me`, { headers: { cookie } })).json()) as any).user
+}
+
+test("a guest keeps their games when signing in with Google, on any device", async () => {
+  const guestPlayer = await guest("Erik")
+  const { id } = (await guestPlayer.call("/api/games")).body
+  const before = await me(guestPlayer.cookie)
+
+  const phone = await googleSignIn("google-erik", guestPlayer.cookie)
+  expect(phone.location).toBe("/join/ABCDE")
+  expect(await me(phone.session)).toEqual({ id: before.id, name: "Erik", google: true })
+
+  const laptop = await googleSignIn("google-erik")
+  expect((await me(laptop.session)).id).toBe(before.id)
+  expect((await me(phone.session)).id).toBe(before.id)
+  const games = await fetch(`${base}/api/games`, { headers: { cookie: laptop.session } })
+  expect(((await games.json()) as any)[0].id).toBe(id)
+
+  await fetch(`${base}/api/auth/logout`, { method: "POST", headers: { cookie: phone.session } })
+  expect(await me(phone.session)).toBeNull()
+  expect((await me(laptop.session)).id).toBe(before.id)
+})
+
+test("Google sign-in refuses a forged callback and foreign return addresses", async () => {
+  const forged = await fetch(`${base}/api/auth/google/callback?code=x&state=guessed`, { redirect: "manual" })
+  expect(forged.headers.get("location")).toBe("/?login=failed")
+  expect(forged.headers.getSetCookie().some((value) => value.startsWith("kk_session="))).toBe(false)
+  expect((await googleSignIn("google-other", "", "//evil.example")).location).toBe("/")
+})

@@ -1,13 +1,19 @@
 import { Box, Button, Card, CardActionArea, CardContent, Chip, Container, Stack, TextField, Typography } from "@mui/material"
 import { useCallback, useEffect, useState } from "react"
 import { TEAM_COLORS } from "../../../shared/constants"
-import type { GameSummary, User } from "../../../shared/types"
-import { api } from "../lib/api"
+import type { GameSummary, Session, User } from "../../../shared/types"
+import { api, googleSignInUrl } from "../lib/api"
 import { navigate } from "../lib/route"
 import { socket } from "../lib/socket"
 import { InstallButton } from "./InstallButton"
 
-export function Home({ user, onError }: { user: User; onError: (message: string) => void }) {
+interface Props {
+  user: User
+  providers: Session["providers"]
+  onError: (message: string) => void
+}
+
+export function Home({ user, providers, onError }: Props) {
   const [games, setGames] = useState<GameSummary[]>([])
   const [code, setCode] = useState("")
 
@@ -74,6 +80,14 @@ export function Home({ user, onError }: { user: User; onError: (message: string)
           </Card>
         ))}
         <InstallButton />
+        {user.google ? (
+          // Reload so the WebSocket of the old account is dropped too.
+          <Button onClick={() => api.logout().then(() => location.assign("/"), (error: Error) => onError(error.message))}>
+            Logga ut
+          </Button>
+        ) : (
+          providers.google && <Button href={googleSignInUrl()}>Logga in med Google och behåll dina spel</Button>
+        )}
       </Stack>
     </Container>
   )

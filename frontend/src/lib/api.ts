@@ -1,4 +1,4 @@
-import type { GameDetails, GameSummary, User } from "../../../shared/types"
+import type { GameDetails, GameSummary, Session, User } from "../../../shared/types"
 
 async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const response = await fetch(path, {
@@ -11,8 +11,12 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
   return data as T
 }
 
+/** A full page load, since Google's sign-in page takes over the window. */
+export const googleSignInUrl = () => `/api/auth/google?returnTo=${encodeURIComponent(location.pathname)}`
+
 export const api = {
-  me: () => request<{ user: User | null }>("/api/auth/me"),
+  me: () => request<Session>("/api/auth/me"),
+  logout: () => request<{ ok: true }>("/api/auth/logout", "POST"),
   guest: (name: string) => request<{ user: User }>("/api/auth/guest", "POST", { name }),
   games: () => request<GameSummary[]>("/api/games"),
   create: () => request<GameDetails>("/api/games", "POST"),

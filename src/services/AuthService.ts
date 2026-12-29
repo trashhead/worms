@@ -1,37 +1,81 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
-import { BadRequestError } from "routing-controllers"
+import { BadRequestError, ForbiddenError } from "routing-controllers"
 import { Service } from "typedi"
-import type { User } from "../../shared/types"
+import type { Session, User } from "../../shared/types"
 import { UserRepository } from "../repositories/UserRepository"
+import { GoogleService, type GoogleProfile } from "./GoogleService"
 
 export const SESSION_COOKIE = "kk_session"
 
-/** Guest accounts: a name plus a long random token in an HTTP-only cookie. */
+/**
+ * Sign-in by guest name or Google. Either way the browser gets a long random token
+ * in an HTTP-only cookie.
+ */
 @Service()
 export class AuthService {
-  constructor(private readonly users: UserRepository) {}
+  constructor(
+    private readonly users: UserRepository,
+    private readonly google: GoogleService,
+  ) {}
+
+  get providers(): Session["providers"] {
+    return { google: this.google.configured, guest: process.env.ALLOW_GUESTS !== "false" }
+  }
 
   createGuest(name: string): { user: User; token: string } {
-    const user = { id: randomUUID(), name: cleanName(name) }
-    const token = randomBytes(32).toString("base64url")
-    this.users.create(user, hash(token))
-    return { user, token }
+    if (!this.providers.guest) throw new ForbiddenError("Logga in med Google")
+    const user = { id: randomUUID(), name: cleanName(name), google: false }
+    this.users.create(user.id, user.name)
+    return { user, token: this.startSession(user.id) }
+  }
+
+  /**
+   * Signs in the account belonging to this Google profile. A guest who signs in with
+   * Google for the first time keeps their account, and with it their games.
+   */
+  signInWithGoogle(profile: GoogleProfile, current: User | null): { user: User; token: string } {
+    let user = this.users.findByGoogleId(profile.sub)
+    if (!user) {
+      user = current && !current.google ? { ...current, google: true } : {
+        id: randomUUID(),
+        name: cleanName(profile.givenName || profile.name || "Spelare"),
+        google: true,
+      }
+      if (user.id !== current?.id) this.users.create(user.id, user.name)
+      this.users.linkGoogle(user.id, profile.sub, profile.email)
+    }
+    return { user, token: this.startSession(user.id) }
   }
 
   rename(user: User, name: string): User {
-    const renamed = { id: user.id, name: cleanName(name) }
+    const renamed = { ...user, name: cleanName(name) }
     this.users.rename(renamed.id, renamed.name)
     return renamed
   }
 
   userFromCookies(header: string | undefined): User | null {
-    const token = header
-      ?.split(";")
-      .map((part) => part.trim())
-      .find((part) => part.startsWith(`${SESSION_COOKIE}=`))
-      ?.slice(SESSION_COOKIE.length + 1)
-    return token ? this.users.findByTokenHash(hash(token)) : null
+    const token = readCookie(header, SESSION_COOKIE)
+    return token ? this.users.findBySession(hash(token)) : null
   }
+
+  endSession(header: string | undefined): void {
+    const token = readCookie(header, SESSION_COOKIE)
+    if (token) this.users.deleteSession(hash(token))
+  }
+
+  private startSession(userId: string): string {
+    const token = randomBytes(32).toString("base64url")
+    this.users.addSession(hash(token), userId)
+    return token
+  }
+}
+
+export function readCookie(header: string | undefined, name: string): string | undefined {
+  return header
+    ?.split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${name}=`))
+    ?.slice(name.length + 1)
 }
 
 function hash(token: string): string {

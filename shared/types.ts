@@ -97,6 +97,14 @@ export interface GameDetails extends GameSummary {
 export interface User {
   id: string
   name: string
+  /** Signed in with Google, as opposed to a guest. */
+  google: boolean
+}
+
+export interface Session {
+  user: User | null
+  /** Which ways of signing in the server offers. */
+  providers: { google: boolean; guest: boolean }
 }
 
 /** What changes while a turn is running. */
