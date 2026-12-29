@@ -1,0 +1,36 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "bun",
+      "request": "launch",
+      "name": "Backend",
+      "program": "${workspaceFolder}/src/server.ts",
+      "cwd": "${workspaceFolder}",
+      "env": { "PORT": "3000" },
+      "stopOnEntry": false,
+      "watchMode": true
+    },
+    {
+      "type": "node-terminal",
+      "request": "launch",
+      "name": "Frontend (Vite)",
+      "command": "bun run dev:frontend --port 5173 --strictPort",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "type": "chrome",
+      "request": "launch",
+      "name": "Frontend (Chrome)",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/frontend"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Kuddkrig: backend + frontend",
+      "configurations": ["Backend", "Frontend (Vite)", "Frontend (Chrome)"],
+      "stopAll": true
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+import { Box, Button, Card, CardActionArea, CardContent, Chip, Container, Stack, TextField, Typography } from "@mui/material"
+import { useCallback, useEffect, useState } from "react"
+import { TEAM_COLORS } from "../../../shared/constants"
+import type { GameSummary, User } from "../../../shared/types"
+import { api } from "../lib/api"
+import { navigate } from "../lib/route"
+import { socket } from "../lib/socket"
+import { InstallButton } from "./InstallButton"
+
+export function Home({ user, onError }: { user: User; onError: (message: string) => void }) {
+  const [games, setGames] = useState<GameSummary[]>([])
+  const [code, setCode] = useState("")
+
+  const refresh = useCallback(() => {
+    api.games().then(setGames, (error: Error) => onError(error.message))
+  }, [onError])
+
+  useEffect(() => {
+    refresh()
+    return socket.listen((message) => message.type === "games-changed" && refresh())
+  }, [refresh])
+
+  const open = (request: Promise<{ id: string }>) =>
+    request.then((game) => navigate(`/game/${game.id}`), (error: Error) => onError(error.message))
+
+  const myTurn = (game: GameSummary) => game.players.find((player) => player.userId === user.id)?.seat === game.turnSeat
+  const rank = (game: GameSummary) => (game.status === "playing" ? (myTurn(game) ? 0 : 1) : game.status === "lobby" ? 2 : 3)
+  const sorted = [...games].sort((a, b) => rank(a) - rank(b) || b.updatedAt - a.updatedAt)
+
+  return (
+    <Container maxWidth="sm" sx={{ py: 3 }}>
+      <Stack spacing={2}>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+          <img src="/favicon.svg" alt="" width={56} height={56} />
+          <Box>
+            <Typography variant="h5" sx={{ fontWeight: 800 }}>Kuddkrig</Typography>
+            <Typography color="text.secondary">Hej {user.name}!</Typography>
+          </Box>
+        </Stack>
+
+        <Button variant="contained" size="large" onClick={() => open(api.create())}>
+          Nytt spel
+        </Button>
+        <Stack
+          component="form"
+          direction="row"
+          spacing={1}
+          onSubmit={(event) => {
+            event.preventDefault()
+            void open(api.join(code))
+          }}
+        >
+          <TextField fullWidth size="small" label="Spelkod" value={code} onChange={(event) => setCode(event.target.value.toUpperCase())}
+            sx={{ "& .MuiInputBase-root": { bgcolor: "white" } }} slotProps={{ htmlInput: { maxLength: 5, autoCapitalize: "characters" } }} />
+          <Button type="submit" variant="outlined" disabled={code.length < 5} sx={{ flexShrink: 0, whiteSpace: "nowrap" }}>Gå med</Button>
+        </Stack>
+
+        <Typography variant="h6">Mina spel</Typography>
+        {sorted.length === 0 && <Typography color="text.secondary">Inga spel än. Starta ett och bjud in en kompis.</Typography>}
+        {sorted.map((game) => (
+          <Card key={game.id}>
+            <CardActionArea onClick={() => navigate(`/game/${game.id}`)}>
+              <CardContent>
+                <Stack direction="row" spacing={1} sx={{ justifyContent: "space-between", alignItems: "center" }}>
+                  <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.5 }}>
+                    {game.players.map((player) => (
+                      <Chip key={player.userId} size="small" label={player.name} sx={{ bgcolor: TEAM_COLORS[player.seat], color: "white" }} />
+                    ))}
+                  </Stack>
+                  <Status game={game} user={user} myTurn={myTurn(game)} />
+                </Stack>
+              </CardContent>
+            </CardActionArea>
+          </Card>
+        ))}
+        <InstallButton />
+      </Stack>
+    </Container>
+  )
+}
+
+function Status({ game, user, myTurn }: { game: GameSummary; user: User; myTurn: boolean }) {
+  if (game.status === "lobby") return <Chip label={`Väntar · ${game.code}`} />
+  if (game.status === "playing") return myTurn ? <Chip color="secondary" label="Din tur!" /> : <Chip variant="outlined" label="Deras tur" />
+  const me = game.players.find((player) => player.userId === user.id)
+  return <Chip variant="outlined" label={game.winnerSeat === null ? "Oavgjort" : game.winnerSeat === me?.seat ? "Du vann 🏆" : "Förlust"} />
+}

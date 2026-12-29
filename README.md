@@ -1,0 +1,47 @@
+# Kuddkrig
+
+Turbaserat artillerispel med mjukisdjur, för webb och mobil (installerbar PWA).
+
+## Kom igång
+
+```sh
+bun install
+bun run dev:backend    # http://localhost:3000
+bun run dev:frontend   # http://localhost:5173 (öppna den här)
+```
+
+I VS Code: kör **Kuddkrig: backend + frontend** i Run and Debug (kräver tillägget *Bun for Visual Studio Code*).
+
+Testa två spelare genom att öppna spelet i ett vanligt och ett inkognitofönster.
+Testa på telefonen genom att öppna Vites *Network*-adress på samma nätverk.
+Installation som app kräver HTTPS, alltså en driftsatt version.
+
+`bun test` kör testerna, `bun run typecheck` typkontrollen och `bun run build && bun run start` produktionsläget.
+
+## Så spelar man
+
+- **Nytt spel** ger en länk, QR-kod och spelkod. 2–4 spelare, tre mjukisar var.
+- Klockan (45 s) börjar först när du trycker **Starta**, så ett spel kan pågå i dagar.
+- Telefon: ◀ ▶ går, ⤒ hoppar. Dra raketen bakåt som en slangbella och släpp. Dra tillbaka till mitten för att ångra.
+- Tangentbord: piltangenter eller A/D går, W eller Enter hoppar, upp/ner siktar, håll mellanslag för kraft.
+- Dra på banan för att titta runt, nyp eller scrolla för att zooma.
+
+## Uppbyggnad
+
+| Mapp | Innehåll |
+| --- | --- |
+| `shared/` | Bana, fysik, matchregler och meddelandetyper |
+| `src/` | Backend: `controllers/`, `services/`, `repositories/` |
+| `frontend/` | React, MUI och canvas |
+
+Servern simulerar allt och klienten ritar. Banan byggs av ett seed plus en lista kratrar, så det är det enda som sparas.
+
+## Miljövariabler
+
+| Namn | Standard |
+| --- | --- |
+| `PORT` | `3000` |
+| `DATABASE_PATH` | `kuddkrig.sqlite` (`/data/kuddkrig.sqlite` i Docker) |
+| `NODE_ENV` | `production` ger säkra kakor och kontroll av WebSocket-ursprung |
+
+Kör en (1) instans: pågående turer ligger i minnet.
