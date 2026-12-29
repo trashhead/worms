@@ -13,7 +13,7 @@ globalThis.fetch = (async (input: any, init?: any) => {
   if (url.startsWith("https://oauth2.googleapis.com/")) return Response.json({ access_token: init.body.get("code") })
   if (url.startsWith("https://openidconnect.googleapis.com/")) {
     const sub = init.headers.authorization.slice("Bearer ".length)
-    return Response.json({ sub, email: `${sub}@example.com`, given_name: "Gina" })
+    return Response.json({ sub, email: `${sub}@example.com`, given_name: "Gina", picture: "https://example.com/gina.png" })
   }
   return realFetch(input, init)
 }) as typeof fetch
@@ -144,7 +144,7 @@ test("a guest keeps their games when signing in with Google, on any device", asy
 
   const phone = await googleSignIn("google-erik", guestPlayer.cookie)
   expect(phone.location).toBe("/join/ABCDE")
-  expect(await me(phone.session)).toEqual({ id: before.id, name: "Erik", google: true })
+  expect(await me(phone.session)).toEqual({ id: before.id, name: "Gina", google: true, picture: "https://example.com/gina.png" })
 
   const laptop = await googleSignIn("google-erik")
   expect((await me(laptop.session)).id).toBe(before.id)

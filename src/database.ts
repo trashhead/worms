@@ -16,6 +16,7 @@ export class Database {
         name TEXT NOT NULL,
         google_id TEXT UNIQUE,
         email TEXT,
+        picture TEXT,
         created_at INTEGER NOT NULL
       );
       CREATE TABLE IF NOT EXISTS sessions (
@@ -40,6 +41,13 @@ export class Database {
         UNIQUE (game_id, seat)
       );
     `)
+    this.addColumn("users", "picture", "TEXT")
+  }
+
+  /** For databases created before the column existed. */
+  private addColumn(table: string, column: string, type: string): void {
+    const columns = this.db.query<{ name: string }, []>(`PRAGMA table_info(${table})`).all()
+    if (!columns.some((existing) => existing.name === column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
   }
 
   /** The first version kept the session token on the user row. Runs with foreign keys off. */

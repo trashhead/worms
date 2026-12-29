@@ -99,6 +99,8 @@ export interface User {
   name: string
   /** Signed in with Google, as opposed to a guest. */
   google: boolean
+  /** Profile picture from Google. */
+  picture: string | null
 }
 
 export interface Session {

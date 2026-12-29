@@ -24,7 +24,7 @@ export class AuthService {
 
   createGuest(name: string): { user: User; token: string } {
     if (!this.providers.guest) throw new ForbiddenError("Logga in med Google")
-    const user = { id: randomUUID(), name: cleanName(name), google: false }
+    const user = { id: randomUUID(), name: cleanName(name), google: false, picture: null }
     this.users.create(user.id, user.name)
     return { user, token: this.startSession(user.id) }
   }
@@ -32,19 +32,17 @@ export class AuthService {
   /**
    * Signs in the account belonging to this Google profile. A guest who signs in with
    * Google for the first time keeps their account, and with it their games.
+   * Name and picture follow the Google profile.
    */
   signInWithGoogle(profile: GoogleProfile, current: User | null): { user: User; token: string } {
-    let user = this.users.findByGoogleId(profile.sub)
-    if (!user) {
-      user = current && !current.google ? { ...current, google: true } : {
-        id: randomUUID(),
-        name: cleanName(profile.givenName || profile.name || "Spelare"),
-        google: true,
-      }
-      if (user.id !== current?.id) this.users.create(user.id, user.name)
-      this.users.linkGoogle(user.id, profile.sub, profile.email)
+    const name = cleanName(profile.givenName || profile.name || "Spelare")
+    let id = this.users.findByGoogleId(profile.sub)?.id
+    if (!id) {
+      id = current && !current.google ? current.id : randomUUID()
+      if (id !== current?.id) this.users.create(id, name)
     }
-    return { user, token: this.startSession(user.id) }
+    this.users.saveGoogleProfile(id, { googleId: profile.sub, email: profile.email, name, picture: profile.picture })
+    return { user: { id, name, google: true, picture: profile.picture }, token: this.startSession(id) }
   }
 
   rename(user: User, name: string): User {

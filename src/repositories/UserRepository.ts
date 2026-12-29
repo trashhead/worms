@@ -6,6 +6,7 @@ interface UserRow {
   id: string
   name: string
   google_id: string | null
+  picture: string | null
 }
 
 @Service()
@@ -28,8 +29,11 @@ export class UserRepository {
     )
   }
 
-  linkGoogle(id: string, googleId: string, email: string | null): void {
-    this.database.db.query("UPDATE users SET google_id = ?, email = ? WHERE id = ?").run(googleId, email, id)
+  /** Links the account to Google and takes over the name and picture from there. */
+  saveGoogleProfile(id: string, profile: { googleId: string; email: string | null; name: string; picture: string | null }): void {
+    this.database.db
+      .query("UPDATE users SET google_id = ?, email = ?, name = ?, picture = ? WHERE id = ?")
+      .run(profile.googleId, profile.email, profile.name, profile.picture, id)
   }
 
   rename(id: string, name: string): void {
@@ -46,5 +50,5 @@ export class UserRepository {
 }
 
 function toUser(row: UserRow | null): User | null {
-  return row && { id: row.id, name: row.name, google: row.google_id !== null }
+  return row && { id: row.id, name: row.name, google: row.google_id !== null, picture: row.picture }
 }

@@ -5,6 +5,7 @@ export interface GoogleProfile {
   email: string | null
   name?: string
   givenName?: string
+  picture: string | null
 }
 
 /** The OAuth authorization code flow against Google. */
@@ -42,8 +43,8 @@ export class GoogleService {
     const response = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
       headers: { authorization: `Bearer ${access_token}` },
     })
-    const profile = (await response.json()) as { sub?: string; email?: string; name?: string; given_name?: string }
+    const profile = (await response.json()) as { sub?: string; email?: string; name?: string; given_name?: string; picture?: string }
     if (!profile.sub) throw new Error("Google returned no user id")
-    return { sub: profile.sub, email: profile.email ?? null, name: profile.name, givenName: profile.given_name }
+    return { sub: profile.sub, email: profile.email ?? null, name: profile.name, givenName: profile.given_name, picture: profile.picture ?? null }
   }
 }

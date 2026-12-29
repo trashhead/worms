@@ -2,10 +2,13 @@ import { Box, Button, Card, CardActionArea, CardContent, Chip, Container, Stack,
 import { useCallback, useEffect, useState } from "react"
 import { TEAM_COLORS } from "../../../shared/constants"
 import type { GameSummary, Session, User } from "../../../shared/types"
-import { api, googleSignInUrl } from "../lib/api"
+import { api } from "../lib/api"
 import { navigate } from "../lib/route"
 import { socket } from "../lib/socket"
+import QrCodeScanner from "@mui/icons-material/QrCodeScanner"
 import { InstallButton } from "./InstallButton"
+import { QrScanner } from "./QrScanner"
+import { UserMenu } from "./UserMenu"
 
 interface Props {
   user: User
@@ -16,6 +19,7 @@ interface Props {
 export function Home({ user, providers, onError }: Props) {
   const [games, setGames] = useState<GameSummary[]>([])
   const [code, setCode] = useState("")
+  const [scanning, setScanning] = useState(false)
 
   const refresh = useCallback(() => {
     api.games().then(setGames, (error: Error) => onError(error.message))
@@ -38,10 +42,11 @@ export function Home({ user, providers, onError }: Props) {
       <Stack spacing={2}>
         <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
           <img src="/favicon.svg" alt="" width={56} height={56} />
-          <Box>
+          <Box sx={{ flex: 1 }}>
             <Typography variant="h5" sx={{ fontWeight: 800 }}>Kuddkrig</Typography>
             <Typography color="text.secondary">Hej {user.name}!</Typography>
           </Box>
+          <UserMenu user={user} providers={providers} onError={onError} />
         </Stack>
 
         <Button variant="contained" size="large" onClick={() => open(api.create())}>
@@ -60,6 +65,19 @@ export function Home({ user, providers, onError }: Props) {
             sx={{ "& .MuiInputBase-root": { bgcolor: "white" } }} slotProps={{ htmlInput: { maxLength: 5, autoCapitalize: "characters" } }} />
           <Button type="submit" variant="outlined" disabled={code.length < 5} sx={{ flexShrink: 0, whiteSpace: "nowrap" }}>Gå med</Button>
         </Stack>
+
+        <Button variant="outlined" startIcon={<QrCodeScanner />} onClick={() => setScanning(true)}>
+          Skanna QR-kod
+        </Button>
+        {scanning && (
+          <QrScanner
+            onClose={() => setScanning(false)}
+            onCode={(scanned) => {
+              setScanning(false)
+              void open(api.join(scanned))
+            }}
+          />
+        )}
 
         <Typography variant="h6">Mina spel</Typography>
         {sorted.length === 0 && <Typography color="text.secondary">Inga spel än. Starta ett och bjud in en kompis.</Typography>}
@@ -80,14 +98,6 @@ export function Home({ user, providers, onError }: Props) {
           </Card>
         ))}
         <InstallButton />
-        {user.google ? (
-          // Reload so the WebSocket of the old account is dropped too.
-          <Button onClick={() => api.logout().then(() => location.assign("/"), (error: Error) => onError(error.message))}>
-            Logga ut
-          </Button>
-        ) : (
-          providers.google && <Button href={googleSignInUrl()}>Logga in med Google och behåll dina spel</Button>
-        )}
       </Stack>
     </Container>
   )
