@@ -1,6 +1,7 @@
 import type { Crater } from "./terrain"
 
 export type Theme = "summer"
+export type GameMode = "turns" | "live"
 export type Species = "bear" | "bunny" | "frog" | "elephant"
 
 export interface Bear {
@@ -18,6 +19,16 @@ export interface Bear {
   alive: boolean
   facing: 1 | -1
   grounded: boolean
+  // Live mode only:
+  /** Lives left, counting the current one. */
+  lives?: number
+  /** Seconds until the toy comes back. */
+  respawnIn?: number
+  /** Protected just after appearing. */
+  shield?: boolean
+  /** 0 just fired, 1 ready. */
+  reload?: number
+  aim?: Aim | null
 }
 
 export interface Turn {
@@ -39,6 +50,17 @@ export interface MatchState {
   turn: Turn
   /** Bear id each seat played last, so bears take turns. */
   lastBear: Record<number, number>
+  winnerSeat: number | null
+  finished: boolean
+}
+
+export interface LiveState {
+  seed: number
+  theme: Theme
+  craters: Crater[]
+  bears: Bear[]
+  /** Ticks played, not counting countdowns. */
+  ticks: number
   winnerSeat: number | null
   finished: boolean
 }
@@ -82,6 +104,7 @@ export interface GameSummary {
   id: string
   code: string
   status: GameStatus
+  mode: GameMode
   ownerId: string
   players: PlayerInfo[]
   /** Seat whose turn it is, when playing. */
@@ -91,7 +114,8 @@ export interface GameSummary {
 }
 
 export interface GameDetails extends GameSummary {
-  match: MatchState | null
+  /** MatchState in turn mode, LiveState in live mode. */
+  match: MatchState | LiveState | null
 }
 
 export interface User {
@@ -109,8 +133,23 @@ export interface Session {
   providers: { google: boolean; guest: boolean }
 }
 
+export type Snapshot = TurnSnapshot | LiveSnapshot
+
+export interface LiveSnapshot {
+  mode: "live"
+  bears: Bear[]
+  projectiles: Projectile[]
+  waterLevel: number
+  wind: number
+  /** Seconds left before play (re)starts, 0 while playing. */
+  countdown: number
+  /** Seconds until the water rises, 0 once it does. */
+  floodIn: number
+}
+
 /** What changes while a turn is running. */
-export interface Snapshot {
+export interface TurnSnapshot {
+  mode: "turns"
   phase: Phase
   secondsLeft: number
   bears: Bear[]

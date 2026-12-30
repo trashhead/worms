@@ -2,10 +2,12 @@ import { randomInt, randomUUID } from "node:crypto"
 import { BadRequestError, ForbiddenError, NotFoundError } from "routing-controllers"
 import { Service } from "typedi"
 import { MAX_PLAYERS, MIN_PLAYERS } from "../../shared/constants"
+import { LiveMatch } from "../../shared/live"
 import { Match } from "../../shared/match"
-import type { GameDetails, GameSummary, User } from "../../shared/types"
+import type { GameDetails, GameMode, GameSummary, MatchState, User } from "../../shared/types"
 import { GameRepository, type GameRecord } from "../repositories/GameRepository"
 import { EventBus } from "./EventBus"
+import { LiveService } from "./LiveService"
 import { MatchService } from "./MatchService"
 
 /** No 0/O or 1/I, so codes can be read out loud. */
@@ -18,6 +20,7 @@ export class GameService {
   constructor(
     private readonly games: GameRepository,
     private readonly matches: MatchService,
+    private readonly live: LiveService,
     private readonly bus: EventBus,
   ) {}
 
@@ -31,13 +34,13 @@ export class GameService {
     return { ...this.summary(game), match: game.match }
   }
 
-  create(user: User): GameDetails {
+  create(user: User, mode: GameMode = "turns"): GameDetails {
     const id = randomUUID()
     let code: string
     do {
       code = Array.from({ length: 5 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("")
     } while (this.games.findByCode(code))
-    this.games.create(id, code, user.id)
+    this.games.create(id, code, user.id, mode)
     this.changed(id, [user.id])
     return this.details(id)
   }
@@ -63,8 +66,14 @@ export class GameService {
     if (game.status !== "lobby") throw new BadRequestError("Spelet har redan börjat")
     if (game.players.length < MIN_PLAYERS) throw new BadRequestError("Ni måste vara minst två")
 
-    const match = Match.create(randomInt(2 ** 31), game.players.map((player) => player.seat))
-    this.games.saveMatch(gameId, "playing", match.state)
+    // A live match starts at once, so nobody should be left behind.
+    if (game.mode === "live" && game.players.some((player) => !this.online.has(player.userId))) {
+      throw new BadRequestError("Alla måste vara här för att starta live")
+    }
+
+    const seats = game.players.map((player) => player.seat)
+    const Mode = game.mode === "live" ? LiveMatch : Match
+    this.games.saveMatch(gameId, "playing", Mode.create(randomInt(2 ** 31), seats).state)
     this.changed(gameId, game.players.map((player) => player.userId))
     return this.details(gameId)
   }
@@ -76,7 +85,9 @@ export class GameService {
     if (!player) throw new ForbiddenError("Du är inte med i spelet")
     const everyone = game.players.map((candidate) => candidate.userId)
 
-    if (game.status === "playing") return this.matches.forfeit(game, player.seat)
+    if (game.status === "playing") {
+      return game.mode === "live" ? this.live.forfeit(game, player.seat) : this.matches.forfeit(game, player.seat)
+    }
     if (game.status === "finished") throw new BadRequestError("Spelet är redan slut")
     if (game.ownerId === user.id) this.games.delete(gameId)
     else this.games.removePlayer(gameId, user.id)
@@ -104,9 +115,10 @@ export class GameService {
       id: game.id,
       code: game.code,
       status: game.status,
+      mode: game.mode,
       ownerId: game.ownerId,
       players: game.players.map((player) => ({ ...player, online: this.online.has(player.userId) })),
-      turnSeat: game.status === "playing" ? (game.match?.turn.seat ?? null) : null,
+      turnSeat: game.status === "playing" && game.mode === "turns" ? ((game.match as MatchState | null)?.turn.seat ?? null) : null,
       winnerSeat: game.match?.winnerSeat ?? null,
       updatedAt: game.updatedAt,
     }

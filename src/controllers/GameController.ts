@@ -1,13 +1,19 @@
-import { IsString, Length } from "class-validator"
+import { IsIn, IsOptional, IsString, Length } from "class-validator"
 import { Authorized, Body, CurrentUser, Get, JsonController, Param, Post } from "routing-controllers"
 import { Service } from "typedi"
-import type { GameDetails, GameSummary, User } from "../../shared/types"
+import type { GameDetails, GameMode, GameSummary, User } from "../../shared/types"
 import { GameService } from "../services/GameService"
 
 class JoinBody {
   @IsString()
   @Length(1, 10)
   code!: string
+}
+
+class CreateBody {
+  @IsOptional()
+  @IsIn(["turns", "live"])
+  mode?: GameMode
 }
 
 @Service()
@@ -22,8 +28,8 @@ export class GameController {
   }
 
   @Post("/")
-  create(@CurrentUser() user: User): GameDetails {
-    return this.games.create(user)
+  create(@CurrentUser() user: User, @Body({ required: false }) body?: CreateBody): GameDetails {
+    return this.games.create(user, body?.mode)
   }
 
   @Post("/join")

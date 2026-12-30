@@ -8,6 +8,7 @@ import { Container } from "typedi"
 import { AuthController } from "./controllers/AuthController"
 import { GameController } from "./controllers/GameController"
 import { AuthService } from "./services/AuthService"
+import { LiveService } from "./services/LiveService"
 import { MatchService } from "./services/MatchService"
 import { RealtimeService } from "./services/RealtimeService"
 
@@ -51,6 +52,7 @@ export function startServer(port: number): { server: Server; stop: () => void } 
     server,
     stop: () => {
       Container.get(MatchService).stopAll()
+      Container.get(LiveService).stopAll()
       closeSockets()
       server.close()
     },

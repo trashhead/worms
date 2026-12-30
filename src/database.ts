@@ -28,6 +28,7 @@ export class Database {
         id TEXT PRIMARY KEY,
         code TEXT NOT NULL UNIQUE,
         status TEXT NOT NULL,
+        mode TEXT NOT NULL DEFAULT 'turns',
         owner_id TEXT NOT NULL REFERENCES users(id),
         match_state TEXT,
         created_at INTEGER NOT NULL,
@@ -42,6 +43,7 @@ export class Database {
       );
     `)
     this.addColumn("users", "picture", "TEXT")
+    this.addColumn("games", "mode", "TEXT NOT NULL DEFAULT 'turns'")
   }
 
   /** For databases created before the column existed. */

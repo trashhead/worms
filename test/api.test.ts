@@ -85,7 +85,7 @@ test("two players create, join, start and play a turn", async () => {
   for (const socket of sockets) socket.send({ type: "watch", gameId: id })
   await Promise.all(sockets.map((socket) => socket.waitFor((message) => message.type === "game")))
 
-  const turnSeat = started.body.match.turn.seat
+  const turnSeat = (started.body.match.turn.seat as number)
   const [active, waiting] = turnSeat === 0 ? sockets : [sockets[1]!, sockets[0]!]
 
   // Only the player whose turn it is may start it.
@@ -96,7 +96,7 @@ test("two players create, join, start and play a turn", async () => {
   active!.send({ type: "begin" })
   await waiting!.waitFor((message) => message.type === "snapshot")
   active!.send({ type: "fire", angle: -Math.PI / 2, power: 0.1 })
-  await waiting!.waitFor((message) => message.type === "game" && message.game.match!.turn.number === 2)
+  await waiting!.waitFor((message) => message.type === "game" && (message.game.match as any).turn.number === 2)
 
   const games = await anna.call("/api/games", undefined, "GET")
   expect(games.body[0].turnSeat).not.toBe(turnSeat)
@@ -162,4 +162,34 @@ test("Google sign-in refuses a forged callback and foreign return addresses", as
   expect(forged.headers.get("location")).toBe("/?login=failed")
   expect(forged.headers.getSetCookie().some((value) => value.startsWith("kk_session="))).toBe(false)
   expect((await googleSignIn("google-other", "", "//evil.example")).location).toBe("/")
+})
+
+test("a live game runs while players are there, and everyone can act", async () => {
+  const players = [await guest("Liv"), await guest("Max")]
+  const created = (await players[0]!.call("/api/games", { mode: "live" })).body
+  expect(created.mode).toBe("live")
+  await players[1]!.call("/api/games/join", { code: created.code })
+
+  // Everyone has to be in the lobby.
+  expect((await players[0]!.call(`/api/games/${created.id}/start`)).status).toBe(400)
+  const sockets = players.map((player) => connect(player.cookie))
+  await Promise.all(sockets.map((socket) => socket.open))
+  for (const socket of sockets) socket.send({ type: "watch", gameId: created.id })
+  await sockets[1]!.waitFor((message) => message.type === "game")
+  await Bun.sleep(100)
+  expect((await players[0]!.call(`/api/games/${created.id}/start`)).status).toBe(200)
+
+  const live = (message: ServerMessage) => (message.type === "snapshot" && message.snapshot.mode === "live" ? message.snapshot : null)
+  await sockets[0]!.waitFor((message) => live(message)?.countdown === 0)
+  for (const socket of sockets) socket.send({ type: "fire", angle: -Math.PI / 2, power: 0.5 })
+  await sockets[0]!.waitFor((message) => live(message)?.projectiles.length === 2)
+
+  await players[1]!.call(`/api/games/${created.id}/leave`)
+  await sockets[0]!.waitFor((message) => message.type === "game" && message.game.status === "finished")
+  for (const socket of sockets) socket.socket.close()
+}, 30_000)
+
+test("unknown game modes are refused", async () => {
+  const player = await guest("Nils")
+  expect((await player.call("/api/games", { mode: "chess" })).status).toBe(400)
 })

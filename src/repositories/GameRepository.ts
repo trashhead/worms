@@ -1,13 +1,14 @@
 import { Service } from "typedi"
-import type { GameStatus, MatchState } from "../../shared/types"
+import type { GameMode, GameStatus, LiveState, MatchState } from "../../shared/types"
 import { Database } from "../database"
 
 export interface GameRecord {
   id: string
   code: string
   status: GameStatus
+  mode: GameMode
   ownerId: string
-  match: MatchState | null
+  match: MatchState | LiveState | null
   updatedAt: number
   players: { userId: string; name: string; seat: number }[]
 }
@@ -16,6 +17,7 @@ interface GameRow {
   id: string
   code: string
   status: GameStatus
+  mode: GameMode
   owner_id: string
   match_state: string | null
   updated_at: number
@@ -25,12 +27,12 @@ interface GameRow {
 export class GameRepository {
   constructor(private readonly database: Database) {}
 
-  create(id: string, code: string, ownerId: string): void {
+  create(id: string, code: string, ownerId: string, mode: GameMode): void {
     const now = Date.now()
     this.database.db.transaction(() => {
       this.database.db
-        .query("INSERT INTO games (id, code, status, owner_id, created_at, updated_at) VALUES (?, ?, 'lobby', ?, ?, ?)")
-        .run(id, code, ownerId, now, now)
+        .query("INSERT INTO games (id, code, status, mode, owner_id, created_at, updated_at) VALUES (?, ?, 'lobby', ?, ?, ?, ?)")
+        .run(id, code, mode, ownerId, now, now)
       this.addPlayer(id, ownerId, 0)
     })()
   }
@@ -65,7 +67,7 @@ export class GameRepository {
     this.touch(gameId)
   }
 
-  saveMatch(gameId: string, status: GameStatus, match: MatchState): void {
+  saveMatch(gameId: string, status: GameStatus, match: MatchState | LiveState): void {
     this.database.db
       .query("UPDATE games SET status = ?, match_state = ?, updated_at = ? WHERE id = ?")
       .run(status, JSON.stringify(match), Date.now(), gameId)
@@ -91,8 +93,9 @@ export class GameRepository {
       id: row.id,
       code: row.code,
       status: row.status,
+      mode: row.mode,
       ownerId: row.owner_id,
-      match: row.match_state ? (JSON.parse(row.match_state) as MatchState) : null,
+      match: row.match_state ? (JSON.parse(row.match_state) as MatchState | LiveState) : null,
       updatedAt: row.updated_at,
       players,
     }

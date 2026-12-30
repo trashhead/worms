@@ -2,7 +2,7 @@ import { Service } from "typedi"
 import { TICK_RATE } from "../../shared/constants"
 import { Match } from "../../shared/match"
 import type { ClientMessage } from "../../shared/protocol"
-import type { MatchEvent, Snapshot } from "../../shared/types"
+import type { MatchEvent, MatchState, TurnSnapshot } from "../../shared/types"
 import { GameRepository, type GameRecord } from "../repositories/GameRepository"
 import { EventBus } from "./EventBus"
 
@@ -25,7 +25,7 @@ export class MatchService {
     private readonly bus: EventBus,
   ) {}
 
-  snapshot(gameId: string): Snapshot | null {
+  snapshot(gameId: string): TurnSnapshot | null {
     return this.live.get(gameId)?.match.snapshot() ?? null
   }
 
@@ -35,9 +35,9 @@ export class MatchService {
     if (!running && message.type !== "begin") return
 
     const game = this.games.findById(gameId)
-    if (!game || game.status !== "playing" || !game.match) return
+    if (!game || game.mode !== "turns" || game.status !== "playing" || !game.match) return
     const seat = game.players.find((player) => player.userId === userId)?.seat
-    if (seat === undefined || seat !== game.match.turn.seat) return
+    if (seat === undefined || seat !== (game.match as MatchState).turn.seat) return
 
     if (message.type === "begin") {
       if (!running) this.start(game)
@@ -57,7 +57,7 @@ export class MatchService {
 
   forfeit(game: GameRecord, seat: number): void {
     const running = this.live.get(game.id)?.match
-    const match = running ?? new Match(game.match!)
+    const match = running ?? new Match(game.match as MatchState)
     const events = match.forfeit(seat)
     const turnEnded = events.some((event) => event.type === "turn-over")
     if (turnEnded || match.state.finished) return this.finishTurn(game.id, match)
@@ -65,7 +65,7 @@ export class MatchService {
     // Someone else gave up and play goes on. A running turn is not stored half-way,
     // so apply the same thing to the stored state.
     if (!running) return this.save(game.id, match)
-    const stored = new Match(game.match!)
+    const stored = new Match(game.match as MatchState)
     stored.forfeit(seat)
     this.save(game.id, stored)
   }
@@ -76,7 +76,7 @@ export class MatchService {
   }
 
   private start(game: GameRecord): void {
-    const match = new Match(game.match!)
+    const match = new Match(game.match as MatchState)
     match.begin()
 
     let last = performance.now()

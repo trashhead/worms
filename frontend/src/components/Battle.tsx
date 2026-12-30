@@ -27,10 +27,13 @@ export function Battle({ game, hud, client, user, onError }: Props) {
   useEffect(() => client.mount(canvas.current!), [client])
 
   const me = game.players.find((player) => player.userId === user.id)
-  const current = game.players.find((player) => player.seat === hud?.turn.seat)
-  const myTurn = !!me && me.seat === hud?.turn.seat && game.status === "playing"
+  const live = game.mode === "live"
+  const current = game.players.find((player) => player.seat === hud?.turnSeat)
+  const myTurn = !!me && me.seat === hud?.turnSeat && game.status === "playing"
+  const playing = game.status === "playing" && !!hud
   const winner = game.players.find((player) => player.seat === game.winnerSeat)
-  const wind = hud?.turn.wind ?? 0
+  const wind = hud?.wind ?? 0
+  const windText = wind === 0 ? "vindstilla" : `vind ${wind < 0 ? "◀" : ""} ${Math.round(Math.abs(wind) * 10)} ${wind > 0 ? "▶" : ""}`
 
   return (
     <Box sx={{ position: "fixed", inset: 0, overflow: "hidden", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}>
@@ -41,21 +44,25 @@ export function Battle({ game, hud, client, user, onError }: Props) {
         <Stack spacing={0.5}>
           {game.players.map((player) => (
             <Paper key={player.userId} elevation={0} sx={{ ...glass, borderLeft: `6px solid ${TEAM_COLORS[player.seat]}` }}>
-              <Typography variant="caption" sx={{ fontWeight: player.seat === hud?.turn.seat ? 800 : 400 }}>
-                {player.name} {hud?.teamHp[player.seat] ?? 0} hp{player.online ? "" : " 💤"}
+              <Typography variant="caption" sx={{ fontWeight: player.seat === (live ? me?.seat : hud?.turnSeat) ? 800 : 400 }}>
+                {player.name} {hud?.teamHp[player.seat] ?? 0} hp{live ? ` ${"♥".repeat(hud?.lives[player.seat] ?? 0) || "ute"}` : ""}{player.online ? "" : " 💤"}
               </Typography>
             </Paper>
           ))}
         </Stack>
         <Box sx={{ flex: 1 }} />
-        {game.status === "playing" && hud && (
+        {playing && (
           <Paper elevation={0} sx={{ ...glass, textAlign: "center", minWidth: 84 }}>
-            <Typography variant="h6" sx={{ lineHeight: 1.2, color: hud.secondsLeft <= 10 && hud.phase === "aiming" ? "error.main" : "inherit" }}>
-              {hud.secondsLeft}s
-            </Typography>
-            <Typography variant="caption">
-              {wind === 0 ? "vindstilla" : `vind ${wind < 0 ? "◀" : ""} ${Math.round(Math.abs(wind) * 10)} ${wind > 0 ? "▶" : ""}`}
-            </Typography>
+            {live ? (
+              <Typography variant="caption" component="div" sx={{ fontWeight: 700 }}>
+                {hud.floodIn > 0 ? `🌊 om ${Math.floor(hud.floodIn / 60)}:${String(hud.floodIn % 60).padStart(2, "0")}` : "🌊 Vattnet stiger!"}
+              </Typography>
+            ) : (
+              <Typography variant="h6" sx={{ lineHeight: 1.2, color: hud.secondsLeft <= 10 && hud.phase === "aiming" ? "error.main" : "inherit" }}>
+                {hud.secondsLeft}s
+              </Typography>
+            )}
+            <Typography variant="caption">{windText}</Typography>
           </Paper>
         )}
         <IconButton aria-label="Centrera" sx={glass} onClick={() => client.recenter()}><CenterFocusStrong /></IconButton>
@@ -64,7 +71,7 @@ export function Battle({ game, hud, client, user, onError }: Props) {
         )}
       </Stack>
 
-      {game.status === "playing" && hud?.phase === "waiting" && (
+      {!live && playing && hud.phase === "waiting" && (
         <Box sx={{ position: "absolute", left: 0, right: 0, bottom: "18%", display: "flex", justifyContent: "center", pointerEvents: "none" }}>
           {myTurn ? (
             <Button variant="contained" color="secondary" size="large" sx={{ pointerEvents: "auto", px: 4 }} onClick={() => client.begin()}>
@@ -76,7 +83,17 @@ export function Battle({ game, hud, client, user, onError }: Props) {
         </Box>
       )}
 
-      {myTurn && hud?.phase === "aiming" && <Controls client={client} />}
+      {live && playing && (hud.countdown > 0 || hud.respawnIn > 0 || (me && !hud.controls)) && (
+        <Box sx={{ position: "absolute", left: 0, right: 0, top: "30%", display: "flex", justifyContent: "center", pointerEvents: "none" }}>
+          <Paper elevation={0} sx={{ ...glass, textAlign: "center", px: 3 }}>
+            <Typography variant={hud.countdown > 0 ? "h3" : "h6"} sx={{ fontWeight: 800 }}>
+              {hud.countdown > 0 ? hud.countdown : hud.respawnIn > 0 ? `Tillbaka om ${hud.respawnIn}…` : "Du är ute. Titta på!"}
+            </Typography>
+          </Paper>
+        </Box>
+      )}
+
+      {playing && hud.controls && <Controls client={client} ready={hud.ready} />}
 
       {game.status === "finished" && (
         <Box sx={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", pointerEvents: "none" }}>

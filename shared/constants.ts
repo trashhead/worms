@@ -26,5 +26,15 @@ export const ROCKET_DAMAGE = 50
 /** Sideways acceleration per tick at wind strength 1. */
 export const WIND_FORCE = 0.07
 
+/** Live mode: three respawns. */
+export const LIVE_LIVES = 4
+export const LIVE_RELOAD_SECONDS = 2
+export const LIVE_RESPAWN_SECONDS = 3
+export const LIVE_SHIELD_SECONDS = 2
+export const LIVE_COUNTDOWN_SECONDS = 3
+/** When the water starts to rise, and how fast (pixels per second). */
+export const LIVE_FLOOD_AFTER_SECONDS = 180
+export const LIVE_FLOOD_SPEED = 5
+
 export const TEAM_COLORS = ["#e5484d", "#2f7de1", "#f2a20d", "#8e4ec6"]
 export const TEAM_NAMES = ["Röda", "Blå", "Gula", "Lila"]

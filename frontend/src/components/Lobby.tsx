@@ -11,6 +11,7 @@ export function Lobby({ game, user, onError }: { game: GameDetails; user: User; 
   const link = `${location.origin}/join/${game.code}`
   const owner = game.ownerId === user.id
   const fail = (error: Error) => onError(error.message)
+  const missing = game.mode === "live" && game.players.some((player) => !player.online)
 
   const share = async () => {
     try {
@@ -40,6 +41,11 @@ export function Lobby({ game, user, onError }: { game: GameDetails; user: User; 
           </CardContent>
         </Card>
 
+        <Typography color="text.secondary">
+          {game.mode === "live"
+            ? "Live: en mjukis var och alla spelar samtidigt. Tre respawns, och efter tre minuter stiger vattnet."
+            : "Turbaserat: tre mjukisar var och en tur i taget."}
+        </Typography>
         <Typography variant="h6">Spelare ({game.players.length}/{MAX_PLAYERS})</Typography>
         {game.players.map((player) => (
           <Stack key={player.userId} direction="row" spacing={1} sx={{ alignItems: "center" }}>
@@ -50,8 +56,8 @@ export function Lobby({ game, user, onError }: { game: GameDetails; user: User; 
         ))}
 
         {owner ? (
-          <Button variant="contained" size="large" disabled={game.players.length < MIN_PLAYERS} onClick={() => api.start(game.id).catch(fail)}>
-            {game.players.length < MIN_PLAYERS ? "Väntar på motståndare…" : "Starta spelet"}
+          <Button variant="contained" size="large" disabled={game.players.length < MIN_PLAYERS || missing} onClick={() => api.start(game.id).catch(fail)}>
+            {game.players.length < MIN_PLAYERS ? "Väntar på motståndare…" : missing ? "Väntar på att alla är här…" : "Starta spelet"}
           </Button>
         ) : (
           <Typography sx={{ textAlign: "center" }}>Väntar på att spelet ska startas…</Typography>

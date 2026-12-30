@@ -21,7 +21,7 @@ const button: SxProps = {
 }
 
 /** Walk and jump on the left, a pull-to-aim rocket launcher on the right. Keyboard works too. */
-export function Controls({ client }: { client: GameClient }) {
+export function Controls({ client, ready }: { client: GameClient; ready: boolean }) {
   const [knob, setKnob] = useState({ x: 0, y: 0 })
   const origin = useRef<{ x: number; y: number } | null>(null)
 
@@ -82,7 +82,7 @@ export function Controls({ client }: { client: GameClient }) {
         onPointerUp={(event) => release(event, true)}
         onPointerCancel={(event) => release(event, false)}
       >
-        <Box sx={{ position: "absolute", left: PAD / 2 - 37, top: PAD / 2 - 37, width: 68, height: 68, borderRadius: "50%", border: "3px solid white", bgcolor: "rgba(229,72,77,0.9)", display: "grid", placeItems: "center", fontSize: 30, pointerEvents: "none", transform: `translate(${knob.x}px, ${knob.y}px)` }}>
+        <Box sx={{ position: "absolute", left: PAD / 2 - 37, top: PAD / 2 - 37, width: 68, height: 68, borderRadius: "50%", border: "3px solid white", bgcolor: ready ? "rgba(229,72,77,0.9)" : "rgba(120,120,130,0.8)", display: "grid", placeItems: "center", fontSize: 30, pointerEvents: "none", transform: `translate(${knob.x}px, ${knob.y}px)` }}>
           🚀
         </Box>
       </Box>

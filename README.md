@@ -1,6 +1,6 @@
 # Kuddkrig
 
-Turbaserat artillerispel med mjukisdjur, för webb och mobil (installerbar PWA).
+Artillerispel, turbaserat eller live, med mjukisdjur, för webb och mobil (installerbar PWA).
 
 ## Kom igång
 
@@ -26,11 +26,18 @@ Skapa en OAuth-klient (webbapp) i Google Cloud Console med callback-adressen
 
 ## Så spelar man
 
-- **Nytt spel** ger en länk, QR-kod och spelkod. 2–4 spelare, tre mjukisar var.
+- **Nytt turbaserat** eller **Nytt live** ger en länk, QR-kod och spelkod. 2–4 spelare, tre mjukisar var.
 - Klockan (45 s) börjar först när du trycker **Starta**, så ett spel kan pågå i dagar.
 - Telefon: ◀ ▶ går, ⤒ hoppar. Dra raketen bakåt som en slangbella och släpp. Dra tillbaka till mitten för att ångra.
 - Tangentbord: piltangenter eller A/D går, W eller Enter hoppar, upp/ner siktar, håll mellanslag för kraft.
 - Dra på banan för att titta runt, nyp eller scrolla för att zooma.
+
+### Live
+
+- En mjukis var och alla spelar samtidigt. Raketkastaren laddar om på 2 sekunder.
+- Tre respawns, med en kort stunds skydd efter varje. Sist kvar vinner.
+- Efter tre minuter stiger vattnet.
+- Alla måste vara inne för att starta. Lämnar alla pausas matchen; lämnar en står dennes mjukis kvar.
 
 ## Uppbyggnad
 

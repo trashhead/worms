@@ -1,4 +1,4 @@
-import type { GameDetails, GameSummary, Session, User } from "../../../shared/types"
+import type { GameDetails, GameMode, GameSummary, Session, User } from "../../../shared/types"
 
 async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const response = await fetch(path, {
@@ -19,7 +19,7 @@ export const api = {
   logout: () => request<{ ok: true }>("/api/auth/logout", "POST"),
   guest: (name: string) => request<{ user: User }>("/api/auth/guest", "POST", { name }),
   games: () => request<GameSummary[]>("/api/games"),
-  create: () => request<GameDetails>("/api/games", "POST"),
+  create: (mode: GameMode) => request<GameDetails>("/api/games", "POST", { mode }),
   join: (code: string) => request<GameDetails>("/api/games/join", "POST", { code }),
   start: (id: string) => request<GameDetails>(`/api/games/${id}/start`, "POST"),
   leave: (id: string) => request<{ ok: true }>(`/api/games/${id}/leave`, "POST"),

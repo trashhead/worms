@@ -36,6 +36,7 @@ export class Renderer {
   private ground: HTMLCanvasElement | null = null
   private camera = { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2, zoom: 1 }
   private manualUntil = 0
+  private waterLevel = WATER_LEVEL
   private focus: { x: number; y: number; until: number } | null = null
   private actors = new Map<number, Actor>()
   private particles: Particle[] = []
@@ -47,7 +48,7 @@ export class Renderer {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly source: () => { state: Snapshot | null; aim: Aim | null },
+    private readonly source: () => { state: Snapshot | null; focusId: number | null; aim: Aim | null },
   ) {
     this.ctx = canvas.getContext("2d")!
     this.observer = new ResizeObserver(() => this.resize())
@@ -105,8 +106,8 @@ export class Renderer {
   }
 
   splash(x: number): void {
-    this.burst(x, WATER_LEVEL, 30, ["#e8f7ff", "#8fd0f5", "#409cdc"], 5, 800)
-    this.focus = { x, y: WATER_LEVEL, until: performance.now() + 900 }
+    this.burst(x, this.waterLevel, 30, ["#e8f7ff", "#8fd0f5", "#409cdc"], 5, 800)
+    this.focus = { x, y: this.waterLevel, until: performance.now() + 900 }
   }
 
   private burst(x: number, y: number, count: number, colors: string[], speed: number, life: number) {
@@ -174,7 +175,9 @@ export class Renderer {
     const elapsed = Math.max(0, Math.min(50, time - this.last))
     this.last = time
     const { ctx, camera } = this
-    const { state, aim } = this.source()
+    const { state, focusId, aim } = this.source()
+    const water = state?.mode === "live" && Number.isFinite(state.waterLevel) ? state.waterLevel : WATER_LEVEL
+    this.waterLevel = water
     const ratio = this.canvas.width / (this.canvas.clientWidth || 1)
     const width = this.canvas.clientWidth
     const height = this.canvas.clientHeight
@@ -187,6 +190,8 @@ export class Renderer {
       const moved = (bear.x - at.x) * ease
       at.x += moved
       at.y += (bear.y - at.y) * ease
+      // A respawn is a jump across the map, not something to glide through.
+      if (Math.hypot(bear.x - at.x, bear.y - at.y) > 90) Object.assign(at, { x: bear.x, y: bear.y })
       // Legs advance with distance, so the feet keep pace with the ground.
       if (bear.grounded) at.phase += (Math.abs(moved) / STEP_LENGTH) * Math.PI * 2
       const walking = bear.grounded && time - at.walkedAt < 120
@@ -194,7 +199,7 @@ export class Renderer {
       this.actors.set(bear.id, at)
     }
 
-    this.moveCamera(state, width, height, ease)
+    this.moveCamera(state, focusId, width, height, ease)
 
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     drawSky(ctx, width, height, camera.x, time)
@@ -208,38 +213,77 @@ export class Renderer {
       for (const bear of state.bears) {
         if (!bear.alive) continue
         const at = this.actors.get(bear.id)!
-        const active = bear.id === state.turn.bearId
+        const turns = state.mode === "turns" ? state : null
+        const marked = bear.id === (turns ? turns.turn.bearId : focusId)
         drawToy(ctx, bear, at.x, at.y, time, { phase: at.phase, stride: at.stride, airborne: !bear.grounded })
-        drawLabel(ctx, bear, at.x, at.y, active || camera.zoom > 1.1)
-        if (active && state.phase !== "flying") {
-          const bounce = Math.sin(time / 200) * 3
-          const top = at.y - BEAR_HEIGHT - (bear.species === "bunny" ? 49 : 41) + bounce
-          ctx.fillStyle = "white"
-          ctx.strokeStyle = "#2b1d14"
-          ctx.lineWidth = 1.5
-          ctx.beginPath()
-          ctx.moveTo(at.x - 6, top - 8)
-          ctx.lineTo(at.x + 6, top - 8)
-          ctx.lineTo(at.x, top)
-          ctx.closePath()
-          ctx.fill()
-          ctx.stroke()
-          if (state.phase === "aiming") this.drawLauncher(at.x, at.y - BEAR_HEIGHT / 2, aim, bear.facing)
+        drawLabel(ctx, bear, at.x, at.y, marked || camera.zoom > 1.1)
+        if (bear.shield) this.drawShield(at.x, at.y, time)
+        if (marked && turns?.phase !== "flying") this.drawMarker(bear, at, time)
+
+        // My own launcher follows my finger; others show what the server last heard.
+        if (turns) {
+          if (marked && turns.phase === "aiming") this.drawLauncher(at.x, at.y - BEAR_HEIGHT / 2, aim ?? turns.aim, bear.facing)
+        } else {
+          const shown = bear.id === focusId ? aim : (bear.aim ?? null)
+          if (bear.id === focusId || shown) this.drawLauncher(at.x, at.y - BEAR_HEIGHT / 2, shown, bear.facing)
+          if (bear.id === focusId) this.drawReload(at.x, at.y, bear.reload ?? 1)
         }
       }
-      if (state.projectile) this.drawRocket(state.projectile)
+      if (state.mode === "live") for (const rocket of state.projectiles) this.drawRocket(rocket)
+      else if (state.projectile) this.drawRocket(state.projectile)
     }
 
-    drawWater(ctx, time)
+    drawWater(ctx, time, water)
     this.drawParticles(elapsed)
   }
 
-  private moveCamera(state: Snapshot | null, width: number, height: number, ease: number) {
+  private drawMarker(bear: Bear, at: { x: number; y: number }, time: number) {
+    const ctx = this.ctx
+    const top = at.y - BEAR_HEIGHT - (bear.species === "bunny" ? 49 : 41) + Math.sin(time / 200) * 3
+    ctx.fillStyle = "white"
+    ctx.strokeStyle = "#2b1d14"
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.moveTo(at.x - 6, top - 8)
+    ctx.lineTo(at.x + 6, top - 8)
+    ctx.lineTo(at.x, top)
+    ctx.closePath()
+    ctx.fill()
+    ctx.stroke()
+  }
+
+  /** A soap bubble around a toy that cannot be hurt yet. */
+  private drawShield(x: number, y: number, time: number) {
+    const ctx = this.ctx
+    ctx.beginPath()
+    ctx.arc(x, y - BEAR_HEIGHT / 2 - 4, 24 + Math.sin(time / 120), 0, Math.PI * 2)
+    ctx.fillStyle = "rgba(190,230,255,0.3)"
+    ctx.fill()
+    ctx.strokeStyle = "rgba(255,255,255,0.9)"
+    ctx.lineWidth = 2
+    ctx.stroke()
+  }
+
+  private drawReload(x: number, y: number, reload: number) {
+    if (reload >= 1) return
+    const ctx = this.ctx
+    ctx.fillStyle = "rgba(0,0,0,0.45)"
+    ctx.fillRect(x - 12, y + 4, 24, 4)
+    ctx.fillStyle = "#ffc857"
+    ctx.fillRect(x - 11, y + 5, 22 * reload, 2)
+  }
+
+  private moveCamera(state: Snapshot | null, focusId: number | null, width: number, height: number, ease: number) {
     const now = performance.now()
     const camera = this.camera
     if (now > this.manualUntil && state) {
-      const bear = state.bears[state.turn.bearId]
-      const target = state.projectile ?? (this.focus && now < this.focus.until ? this.focus : bear)
+      const effect = this.focus && now < this.focus.until ? this.focus : null
+      // Live mode stays on my toy; once I am out it watches whoever is left.
+      const own = focusId === null ? undefined : state.bears[focusId]
+      const target =
+        state.mode === "turns"
+          ? (state.projectile ?? effect ?? state.bears[state.turn.bearId])
+          : own?.alive ? own : (effect ?? state.bears.find((bear) => bear.alive) ?? own)
       if (target) {
         camera.x += (target.x - camera.x) * ease
         camera.y += (target.y - 30 - camera.y) * ease

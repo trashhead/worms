@@ -89,13 +89,13 @@ export function paintTerrain(terrain: Terrain): HTMLCanvasElement {
   return canvas
 }
 
-export function drawWater(ctx: CanvasRenderingContext2D, time: number) {
+export function drawWater(ctx: CanvasRenderingContext2D, time: number, level = WATER_LEVEL) {
   for (const [offset, color] of [[0, "rgba(64,156,220,0.75)"], [9, "rgba(36,116,190,0.9)"]] as const) {
     ctx.fillStyle = color
     ctx.beginPath()
     ctx.moveTo(-2000, WORLD_HEIGHT + 1500)
     for (let x = -2000; x <= WORLD_WIDTH + 2000; x += 24) {
-      ctx.lineTo(x, WATER_LEVEL + offset + Math.sin(x / 55 + time / 450 + offset) * 4)
+      ctx.lineTo(x, level + offset + Math.sin(x / 55 + time / 450 + offset) * 4)
     }
     ctx.lineTo(WORLD_WIDTH + 2000, WORLD_HEIGHT + 1500)
     ctx.fill()

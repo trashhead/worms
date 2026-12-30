@@ -34,7 +34,7 @@ export function Home({ user, providers, onError }: Props) {
     request.then((game) => navigate(`/game/${game.id}`), (error: Error) => onError(error.message))
 
   const myTurn = (game: GameSummary) => game.players.find((player) => player.userId === user.id)?.seat === game.turnSeat
-  const rank = (game: GameSummary) => (game.status === "playing" ? (myTurn(game) ? 0 : 1) : game.status === "lobby" ? 2 : 3)
+  const rank = (game: GameSummary) => (game.status === "playing" ? (myTurn(game) || game.mode === "live" ? 0 : 1) : game.status === "lobby" ? 2 : 3)
   const sorted = [...games].sort((a, b) => rank(a) - rank(b) || b.updatedAt - a.updatedAt)
 
   return (
@@ -49,9 +49,14 @@ export function Home({ user, providers, onError }: Props) {
           <UserMenu user={user} providers={providers} onError={onError} />
         </Stack>
 
-        <Button variant="contained" size="large" onClick={() => open(api.create())}>
-          Nytt spel
-        </Button>
+        <Stack direction="row" spacing={1}>
+          <Button fullWidth variant="contained" size="large" onClick={() => open(api.create("turns"))}>
+            Nytt turbaserat
+          </Button>
+          <Button fullWidth variant="contained" color="secondary" size="large" onClick={() => open(api.create("live"))}>
+            Nytt live
+          </Button>
+        </Stack>
         <Stack
           component="form"
           direction="row"
@@ -105,6 +110,7 @@ export function Home({ user, providers, onError }: Props) {
 
 function Status({ game, user, myTurn }: { game: GameSummary; user: User; myTurn: boolean }) {
   if (game.status === "lobby") return <Chip label={`Väntar · ${game.code}`} />
+  if (game.status === "playing" && game.mode === "live") return <Chip color="secondary" label="Live pågår" />
   if (game.status === "playing") return myTurn ? <Chip color="secondary" label="Din tur!" /> : <Chip variant="outlined" label="Deras tur" />
   const me = game.players.find((player) => player.userId === user.id)
   return <Chip variant="outlined" label={game.winnerSeat === null ? "Oavgjort" : game.winnerSeat === me?.seat ? "Du vann 🏆" : "Förlust"} />

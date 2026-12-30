@@ -2,10 +2,11 @@ import type { Server } from "node:http"
 import { Service } from "typedi"
 import { WebSocket, WebSocketServer } from "ws"
 import type { ClientMessage, ServerMessage } from "../../shared/protocol"
-import type { User } from "../../shared/types"
+import type { Snapshot, User } from "../../shared/types"
 import { AuthService } from "./AuthService"
 import { EventBus } from "./EventBus"
 import { GameService } from "./GameService"
+import { LiveService } from "./LiveService"
 import { MatchService } from "./MatchService"
 
 interface Client {
@@ -23,6 +24,7 @@ export class RealtimeService {
     private readonly auth: AuthService,
     private readonly games: GameService,
     private readonly matches: MatchService,
+    private readonly live: LiveService,
     private readonly bus: EventBus,
   ) {}
 
@@ -44,7 +46,7 @@ export class RealtimeService {
       }
       this.broadcastGame(gameId)
     }
-    const onSnapshot = (gameId: string, snapshot: ReturnType<MatchService["snapshot"]> & {}) =>
+    const onSnapshot = (gameId: string, snapshot: Snapshot) =>
       this.broadcast(gameId, { type: "snapshot", gameId, snapshot })
     const onEvent = (gameId: string, event: Extract<ServerMessage, { type: "event" }>["event"]) =>
       this.broadcast(gameId, { type: "event", gameId, event })
@@ -102,6 +104,8 @@ export class RealtimeService {
       if (previous && previous !== message.gameId) this.leaveGame(client, previous)
       const game = this.games.details(String(message.gameId))
       client.gameId = game.id
+      // Only players set a live match in motion.
+      if (game.players.some((player) => player.userId === client.user.id)) this.live.ensureRunning(game.id)
       // Everyone gets the update, so the others see this player come online.
       this.broadcastGame(game.id)
     } else if (message.type === "unwatch") {
@@ -109,20 +113,26 @@ export class RealtimeService {
       client.gameId = null
       if (previous) this.leaveGame(client, previous)
     } else if (client.gameId) {
+      // Each service ignores games of the other mode.
+      this.live.command(client.gameId, client.user.id, message)
       this.matches.command(client.gameId, client.user.id, message)
     }
   }
 
   private leaveGame(client: Client, gameId: string): void {
     this.matches.releaseInput(gameId, client.user.id)
+    this.live.releaseInput(gameId, client.user.id)
+    if (![...this.clients].some((other) => other.gameId === gameId)) this.live.pause(gameId)
     this.broadcastGame(gameId)
   }
 
   private broadcastGame(gameId: string): void {
     if (![...this.clients].some((client) => client.gameId === gameId)) return
+    // A live match that just started needs its loop, with the players already waiting.
+    this.live.ensureRunning(gameId)
     let message: ServerMessage
     try {
-      message = { type: "game", game: this.games.details(gameId), snapshot: this.matches.snapshot(gameId) }
+      message = { type: "game", game: this.games.details(gameId), snapshot: this.live.snapshot(gameId) ?? this.matches.snapshot(gameId) }
     } catch {
       return // Deleted; "games-changed" tells the players.
     }
