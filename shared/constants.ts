@@ -11,7 +11,8 @@ export const MAX_HP = 100
 
 export const GRAVITY = 0.25
 export const WALK_SPEED = 1.3
-export const MAX_CLIMB = 6
+/** Tallest edge a toy steps up without jumping. */
+export const MAX_CLIMB = 10
 export const JUMP_VX = 2.4
 export const JUMP_VY = 5.2
 

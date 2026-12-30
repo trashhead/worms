@@ -28,6 +28,8 @@ export class Match {
   private quietTicks = 0
   private projectileAge = 0
   private input = { left: false, right: false }
+  /** The bear that is in the air from its own jump, as opposed to being blown there. */
+  private jumper: number | null = null
   private events: MatchEvent[] = []
 
   constructor(readonly state: MatchState) {
@@ -109,6 +111,7 @@ export class Match {
     bear.grounded = false
     bear.vx = bear.facing * C.JUMP_VX
     bear.vy = -C.JUMP_VY
+    this.jumper = bear.id
   }
 
   setAim(aim: Aim): void {
@@ -238,8 +241,10 @@ export class Match {
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(bear.vx), Math.abs(bear.vy)) / 2))
     for (let i = 0; i < steps && !bear.grounded; i++) {
       const x = bear.x + bear.vx / steps
-      if (this.collides(x, bear.y)) bear.vx *= -0.3
-      else bear.x = x
+      if (!this.collides(x, bear.y)) bear.x = x
+      // A jump keeps pushing forward, so it gets over the edge once high enough.
+      // Toys sent flying bounce off instead.
+      else if (bear.id !== this.jumper) bear.vx *= -0.3
 
       const y = bear.y + bear.vy / steps
       if (!this.collides(bear.x, y)) bear.y = y
@@ -260,6 +265,7 @@ export class Match {
     bear.vx = 0
     bear.vy = 0
     bear.grounded = true
+    if (bear.id === this.jumper) this.jumper = null
   }
 
   private collides(x: number, y: number): boolean {
@@ -324,6 +330,7 @@ export class Match {
       const force = 1 - Math.max(0, distance - 12) / (reach - 12)
       const length = distance || 1
       bear.grounded = false
+      if (bear.id === this.jumper) this.jumper = null
       bear.vx += (dx / length) * force * 7
       bear.vy += (dy / length) * force * 5 - force * 4
       const damage = Math.max(1, Math.round(C.ROCKET_DAMAGE * force))
