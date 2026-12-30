@@ -1,5 +1,6 @@
 import { Box, type SxProps } from "@mui/material"
 import { useEffect, useRef, useState, type PointerEvent } from "react"
+import type { Weapon } from "../../../shared/types"
 import type { GameClient } from "../game/GameClient"
 
 const PAD = 150
@@ -21,7 +22,16 @@ const button: SxProps = {
 }
 
 /** Walk and jump on the left, a pull-to-aim rocket launcher on the right. Keyboard works too. */
-export function Controls({ client, ready }: { client: GameClient; ready: boolean }) {
+interface Props {
+  client: GameClient
+  ready: boolean
+  weapon: Weapon
+  grenades: number
+}
+
+const ICONS: Record<Weapon, string> = { rocket: "🚀", grenade: "💣", hook: "🪝" }
+
+export function Controls({ client, ready, weapon, grenades }: Props) {
   const [knob, setKnob] = useState({ x: 0, y: 0 })
   const origin = useRef<{ x: number; y: number } | null>(null)
 
@@ -58,6 +68,7 @@ export function Controls({ client, ready }: { client: GameClient; ready: boolean
     else client.aim(null)
   }
 
+  const next = client.nextWeapon()
   const bottom = "calc(16px + env(safe-area-inset-bottom))"
 
   return (
@@ -69,7 +80,7 @@ export function Controls({ client, ready }: { client: GameClient; ready: boolean
       </Box>
 
       <Box
-        aria-label="Raketkastare: dra bakåt och släpp"
+        aria-label="Avfyra: dra bakåt och släpp"
         sx={{ position: "absolute", right: 12, bottom, width: PAD, height: PAD, borderRadius: "50%", border: "3px dashed white", bgcolor: "rgba(0,0,0,0.18)", touchAction: "none", cursor: "grab" }}
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId)
@@ -83,8 +94,14 @@ export function Controls({ client, ready }: { client: GameClient; ready: boolean
         onPointerCancel={(event) => release(event, false)}
       >
         <Box sx={{ position: "absolute", left: PAD / 2 - 37, top: PAD / 2 - 37, width: 68, height: 68, borderRadius: "50%", border: "3px solid white", bgcolor: ready ? "rgba(229,72,77,0.9)" : "rgba(120,120,130,0.8)", display: "grid", placeItems: "center", fontSize: 30, pointerEvents: "none", transform: `translate(${knob.x}px, ${knob.y}px)` }}>
-          🚀
+          {ICONS[weapon]}
         </Box>
+      </Box>
+
+      <Box component="button" aria-label="Byt vapen" onClick={() => client.switchWeapon()}
+        sx={{ ...button, position: "absolute", right: 20, bottom: `calc(${PAD + 28}px + env(safe-area-inset-bottom))`, bgcolor: "rgba(31,79,130,0.9)", display: "grid", placeItems: "center", lineHeight: 1 }}>
+        <span>{ICONS[next]}</span>
+        <Box component="span" sx={{ fontSize: 13 }}>{next === "rocket" ? "raket" : next === "grenade" ? `x${grenades}` : "hake"}</Box>
       </Box>
     </>
   )
@@ -114,6 +131,7 @@ function useKeyboard(client: GameClient) {
       if (event.key === "ArrowLeft" || event.key === "a") client.walk("left", true)
       if (event.key === "ArrowRight" || event.key === "d") client.walk("right", true)
       if (event.key === "w" || event.key === "Enter") client.jump()
+      if (event.key === "q") client.switchWeapon()
       if (event.key === " ") chargingSince = performance.now()
     }
     const up = (event: KeyboardEvent) => {

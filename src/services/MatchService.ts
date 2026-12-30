@@ -47,7 +47,7 @@ export class MatchService {
     if (message.type === "input") match.setInput(message.left === true, message.right === true)
     else if (message.type === "jump") match.jump()
     else if (message.type === "aim") match.setAim(message)
-    else if (message.type === "fire") match.fire(message)
+    else if (message.type === "fire") match.fire(message, message.weapon)
   }
 
   /** Releases held movement keys, for a player whose connection drops mid-turn. */

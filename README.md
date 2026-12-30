@@ -39,6 +39,20 @@ Skapa en OAuth-klient (webbapp) i Google Cloud Console med callback-adressen
 - Efter tre minuter stiger vattnet.
 - Alla måste vara inne för att starta. Lämnar alla pausas matchen; lämnar en står dennes mjukis kvar.
 
+### Lådor
+
+Lådor singlar ner i fallskärm. Gå in i dem för att plocka upp.
+
+- **Kuddgranat** (brun låda, 2 stycken): studsar och smäller efter 3 sekunder. Byt vapen med knappen ovanför avfyraren, eller Q.
+- **Lappkit** (vit låda): syr tillbaka 40 hp.
+- Smällar knuffar lådorna. Skjut loss en från en platå, putta den mot dig själv eller i sjön så att motståndaren blir utan.
+
+### Änterhake
+
+Alla har en, och den tar aldrig slut. Byt till den med vapenknappen, sikta och släpp: gosedjuret vinschas dit kroken fäster och häver sig upp på platån. Turen tar inte slut.
+
+Ljudet stängs av med högtalarknappen.
+
 ## Uppbyggnad
 
 | Mapp | Innehåll |

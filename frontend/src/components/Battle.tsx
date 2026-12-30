@@ -2,10 +2,13 @@ import { Box, Button, Dialog, DialogActions, DialogTitle, IconButton, Paper, Sta
 import ArrowBack from "@mui/icons-material/ArrowBack"
 import CenterFocusStrong from "@mui/icons-material/CenterFocusStrong"
 import Flag from "@mui/icons-material/Flag"
+import VolumeOff from "@mui/icons-material/VolumeOff"
+import VolumeUp from "@mui/icons-material/VolumeUp"
 import { useEffect, useRef, useState } from "react"
 import { TEAM_COLORS } from "../../../shared/constants"
 import type { GameDetails, User } from "../../../shared/types"
 import type { GameClient, HudState } from "../game/GameClient"
+import { isMuted, setMuted } from "../game/sound"
 import { api } from "../lib/api"
 import { navigate } from "../lib/route"
 import { Controls } from "./Controls"
@@ -23,6 +26,7 @@ const glass = { bgcolor: "rgba(255,255,255,0.85)", borderRadius: 3, px: 1.5, py:
 export function Battle({ game, hud, client, user, onError }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [confirm, setConfirm] = useState(false)
+  const [muted, setMutedState] = useState(isMuted)
 
   useEffect(() => client.mount(canvas.current!), [client])
 
@@ -65,6 +69,9 @@ export function Battle({ game, hud, client, user, onError }: Props) {
             <Typography variant="caption">{windText}</Typography>
           </Paper>
         )}
+        <IconButton aria-label={muted ? "Slå på ljudet" : "Stäng av ljudet"} sx={glass} onClick={() => { setMuted(!muted); setMutedState(!muted) }}>
+          {muted ? <VolumeOff /> : <VolumeUp />}
+        </IconButton>
         <IconButton aria-label="Centrera" sx={glass} onClick={() => client.recenter()}><CenterFocusStrong /></IconButton>
         {me && game.status === "playing" && (
           <IconButton aria-label="Ge upp" sx={glass} onClick={() => setConfirm(true)}><Flag /></IconButton>
@@ -93,7 +100,7 @@ export function Battle({ game, hud, client, user, onError }: Props) {
         </Box>
       )}
 
-      {playing && hud.controls && <Controls client={client} ready={hud.ready} />}
+      {playing && hud.controls && <Controls client={client} ready={hud.ready} weapon={hud.weapon} grenades={hud.grenades} />}
 
       {game.status === "finished" && (
         <Box sx={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", pointerEvents: "none" }}>

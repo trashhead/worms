@@ -1,8 +1,9 @@
 import { TURN_SECONDS } from "../../../shared/constants"
 import { Terrain } from "../../../shared/terrain"
-import type { Aim, Bear, GameDetails, GameMode, LiveState, MatchEvent, MatchState, Phase, Snapshot } from "../../../shared/types"
+import type { Aim, Bear, GameDetails, GameMode, LiveState, MatchEvent, MatchState, Phase, Snapshot, Weapon } from "../../../shared/types"
 import { socket } from "../lib/socket"
 import { Renderer } from "./Renderer"
+import { play } from "./sound"
 
 /** The parts of the game state that the React overlay shows. */
 export interface HudState {
@@ -23,6 +24,9 @@ export interface HudState {
   /** Seconds until my toy is back, 0 while it is on the map. */
   respawnIn: number
   ready: boolean
+  /** What the launcher will shoot, and how many grenades my team has. */
+  weapon: Weapon
+  grenades: number
 }
 
 /** Holds the latest server state for one game and feeds the renderer. */
@@ -39,6 +43,7 @@ export class GameClient {
   private localAim: Aim | null = null
   private lastAimSent = 0
   private mySeat: number | null = null
+  private weapon: Weapon = "rocket"
 
   get facing(): number {
     return this.controlled?.facing ?? 1
@@ -57,6 +62,7 @@ export class GameClient {
       state: this.state,
       focusId: this.controlled?.id ?? null,
       aim: this.localAim,
+      weapon: this.selected(this.state),
     }))
     this.renderer = renderer
     if (this.terrain) renderer.setTerrain(this.terrain)
@@ -87,15 +93,17 @@ export class GameClient {
     if (running) return this.snapshot(running)
     if (game.mode === "turns") {
       const { bears, turn } = match as MatchState
-      this.snapshot({ mode: "turns", phase: "waiting", secondsLeft: TURN_SECONDS, bears, turn, projectile: null, aim: null })
+      const { crates = [], ammo = {} } = match
+      this.snapshot({ mode: "turns", phase: "waiting", secondsLeft: TURN_SECONDS, bears, turn, projectile: null, aim: null, crates, ammo })
     } else {
-      const { bears } = match as LiveState
+      const { bears, crates = [], ammo = {} } = match as LiveState
       const water = this.state?.mode === "live" ? this.state.waterLevel : Infinity
-      this.snapshot({ mode: "live", bears, projectiles: [], waterLevel: water, wind: 0, countdown: 0, floodIn: 0 })
+      this.snapshot({ mode: "live", bears, projectiles: [], waterLevel: water, wind: 0, countdown: 0, floodIn: 0, crates, ammo })
     }
   }
 
   snapshot(snapshot: Snapshot): void {
+    this.soundFor(this.state, snapshot)
     this.state = snapshot
     const mine = this.controlled
     const active =
@@ -131,10 +139,45 @@ export class GameClient {
       floodIn: live?.floodIn ?? 0,
       respawnIn: live && mine && !mine.alive && (mine.lives ?? 0) > 0 ? (mine.respawnIn ?? 0) : 0,
       ready: !live || (mine?.reload ?? 1) >= 1,
+      weapon: this.selected(snapshot),
+      grenades: this.stock(snapshot, "grenade"),
     }
     if (JSON.stringify(hud) === JSON.stringify(this.hud)) return
     this.hud = hud
     for (const listener of this.listeners) listener(hud)
+  }
+
+  /** Sounds for things that show up as a change between two snapshots. */
+  private soundFor(before: Snapshot | null, after: Snapshot): void {
+    if (!before || before.mode !== after.mode) return
+    if (after.mode === "live" && before.mode === "live" && after.countdown !== before.countdown) {
+      play(after.countdown > 0 ? "tick" : "go")
+    }
+    const jumped = after.bears.some((bear) => bear.alive && !bear.grounded && bear.vy < -3.5 && before.bears[bear.id]?.grounded)
+    if (jumped) play("jump")
+  }
+
+  private stock(state: Snapshot | null, weapon: Weapon): number {
+    // Only grenades run out.
+    if (weapon !== "grenade") return Infinity
+    return this.mySeat === null ? 0 : (state?.ammo[this.mySeat] ?? 0)
+  }
+
+  /** The chosen weapon, falling back to the rocket when it has run out. */
+  private selected(state: Snapshot | null): Weapon {
+    return this.stock(state, this.weapon) > 0 ? this.weapon : "rocket"
+  }
+
+  /** The weapon the switch button would pick next. */
+  nextWeapon(): Weapon {
+    const order: Weapon[] = ["rocket", "grenade", "hook"]
+    const at = order.indexOf(this.selected(this.state))
+    return [1, 2, 3].map((step) => order[(at + step) % order.length]!).find((weapon) => this.stock(this.state, weapon) > 0)!
+  }
+
+  switchWeapon(): void {
+    this.weapon = this.nextWeapon()
+    if (this.state) this.snapshot(this.state)
   }
 
   event(event: MatchEvent): void {
@@ -143,8 +186,18 @@ export class GameClient {
       this.terrain?.carve(explosion)
       this.craterCount++
       this.renderer?.explode(explosion, this.state?.bears ?? [])
+      play("boom")
+      if (explosion.hits.length) play("hurt")
     } else if (event.type === "splash") {
       this.renderer?.splash(event.x)
+      play("splash")
+    } else if (event.type === "fire") {
+      play(event.weapon)
+    } else if (event.type === "bounce") {
+      play("bounce")
+    } else if (event.type === "pickup") {
+      this.renderer?.pickup(this.state?.bears[event.bearId], event.kind)
+      play("pickup")
     }
   }
 
@@ -179,7 +232,13 @@ export class GameClient {
 
   fire(aim: Aim): void {
     this.localAim = null
-    socket.send({ type: "fire", ...aim })
+    const weapon = this.selected(this.state)
+    socket.send({ type: "fire", ...aim, weapon })
+    // Back to the launcher once the hook is away.
+    if (weapon === "hook") {
+      this.weapon = "rocket"
+      if (this.state) this.snapshot(this.state)
+    }
     this.renderer?.follow()
   }
 }

@@ -67,7 +67,7 @@ export class LiveService {
     if (message.type === "input") match.setInput(seat, message.left === true, message.right === true)
     else if (message.type === "jump") match.jump(seat)
     else if (message.type === "aim") match.setAim(seat, message)
-    else if (message.type === "fire") match.fire(seat, message)
+    else if (message.type === "fire") match.fire(seat, message, message.weapon)
   }
 
   releaseInput(gameId: string, userId: string): void {

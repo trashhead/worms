@@ -1,6 +1,44 @@
 import type { Crater } from "./terrain"
 
 export type Theme = "summer"
+export type Weapon = "rocket" | "grenade" | "hook"
+export type CrateKind = "grenade" | "patch"
+
+export interface Crate {
+  id: number
+  kind: CrateKind
+  x: number
+  /** Bottom of the box. */
+  y: number
+  /** Standing on the ground, parachute gone. */
+  landed: boolean
+  /** Set once the crate has moved; an explosion throws it. */
+  vx?: number
+  vy?: number
+}
+
+/** Crates and grenade stock. Optional, since older games were stored without them. */
+export interface Loot {
+  crates?: Crate[]
+  /** Number of crates dropped so far. */
+  dropped?: number
+  /** Grenades per seat. */
+  ammo?: Record<number, number>
+}
+
+/** A grappling hook that has left the paw. */
+export interface Hook {
+  /** The tip. */
+  x: number
+  y: number
+  vx: number
+  vy: number
+  /** Stuck in something, so the toy is being reeled in. */
+  attached: boolean
+  /** Ticks since it was thrown, or since it took hold. */
+  age: number
+}
+
 export type GameMode = "turns" | "live"
 export type Species = "bear" | "bunny" | "frog" | "elephant"
 
@@ -19,6 +57,7 @@ export interface Bear {
   alive: boolean
   facing: 1 | -1
   grounded: boolean
+  hook?: Hook | null
   // Live mode only:
   /** Lives left, counting the current one. */
   lives?: number
@@ -42,7 +81,7 @@ export interface Turn {
 /** "waiting": the player has not pressed start. "settling": shot fired or time up. */
 export type Phase = "waiting" | "aiming" | "flying" | "settling"
 
-export interface MatchState {
+export interface MatchState extends Loot {
   seed: number
   theme: Theme
   craters: Crater[]
@@ -54,7 +93,7 @@ export interface MatchState {
   finished: boolean
 }
 
-export interface LiveState {
+export interface LiveState extends Loot {
   seed: number
   theme: Theme
   craters: Crater[]
@@ -70,6 +109,10 @@ export interface Projectile {
   y: number
   vx: number
   vy: number
+  /** Missing means rocket. */
+  weapon?: Weapon
+  /** Ticks until a grenade goes off. */
+  fuse?: number
 }
 
 export interface Aim {
@@ -90,6 +133,9 @@ export type MatchEvent =
   | { type: "explosion"; explosion: Explosion }
   | { type: "splash"; x: number; bearId?: number }
   | { type: "turn-over" }
+  | { type: "fire"; weapon: Weapon }
+  | { type: "bounce"; x: number; y: number }
+  | { type: "pickup"; bearId: number; kind: CrateKind }
 
 export type GameStatus = "lobby" | "playing" | "finished"
 
@@ -139,6 +185,8 @@ export interface LiveSnapshot {
   mode: "live"
   bears: Bear[]
   projectiles: Projectile[]
+  crates: Crate[]
+  ammo: Record<number, number>
   waterLevel: number
   wind: number
   /** Seconds left before play (re)starts, 0 while playing. */
@@ -154,6 +202,8 @@ export interface TurnSnapshot {
   secondsLeft: number
   bears: Bear[]
   turn: Turn
+  crates: Crate[]
+  ammo: Record<number, number>
   projectile: Projectile | null
   aim: Aim | null
 }

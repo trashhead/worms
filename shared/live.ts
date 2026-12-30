@@ -1,9 +1,10 @@
 import * as C from "./constants"
+import { collectCrates, newCrate, stepCrates } from "./items"
 import { SPECIES } from "./match"
 import * as P from "./physics"
 import { createRandom } from "./random"
 import { Terrain } from "./terrain"
-import type { Aim, Bear, LiveSnapshot, LiveState, MatchEvent, Projectile, Theme } from "./types"
+import type { Aim, Bear, LiveSnapshot, LiveState, MatchEvent, Projectile, Theme, Weapon } from "./types"
 
 const seconds = (value: number) => Math.round(value * C.TICK_RATE)
 /** The wind changes this often. */
@@ -89,6 +90,8 @@ export class LiveMatch {
       mode: "live",
       bears: this.state.bears,
       projectiles: this.rockets.map((rocket) => rocket.body),
+      crates: this.state.crates ?? [],
+      ammo: this.state.ammo ?? {},
       waterLevel: this.world.waterLevel,
       wind: this.wind(),
       countdown: Math.ceil(this.countdown / C.TICK_RATE),
@@ -115,11 +118,26 @@ export class LiveMatch {
     if (bear.aim) bear.facing = Math.cos(bear.aim.angle) >= 0 ? 1 : -1
   }
 
-  fire(seat: number, aim: Aim): void {
+  fire(seat: number, aim: Aim, weapon: Weapon = "rocket"): void {
     const bear = this.playable(seat)
     const player = this.players.get(seat)
-    if (!bear || !player || player.reload > 0) return
-    this.rockets.push({ body: P.launch(bear, aim), shooterId: bear.id, age: 0 })
+    if (!bear || !player) return
+    // The hook is for getting around, so it neither waits for nor starts a reload.
+    if (weapon === "hook") {
+      if (bear.hook) return
+      this.events.push({ type: "fire", weapon })
+      P.throwHook(bear, aim)
+      bear.aim = null
+      return
+    }
+    if (player.reload > 0) return
+    if (weapon === "grenade") {
+      const stock = this.state.ammo?.[seat] ?? 0
+      if (stock < 1) return
+      this.state.ammo![seat] = stock - 1
+    } else weapon = "rocket"
+    this.events.push({ type: "fire", weapon })
+    this.rockets.push({ body: P.launch(bear, aim, weapon), shooterId: bear.id, age: 0 })
     player.reload = seconds(C.LIVE_RELOAD_SECONDS)
     // Shooting gives up the protection.
     player.shield = 0
@@ -162,12 +180,19 @@ export class LiveMatch {
       if (bear.alive && P.stepBear(this.world, bear)) this.events.push({ type: "splash", x: bear.x, bearId: bear.id })
     }
 
+    this.dropCrate()
+    const ammo = (this.state.ammo ??= {})
+    this.state.crates = stepCrates(this.world, this.state.crates ?? [], this.events)
+    this.state.crates = collectCrates(this.state.crates, this.state.bears, ammo, this.events)
+
     // Whoever died this tick, from whatever cause, loses a life.
     for (const bear of living) {
       if (bear.alive) continue
       bear.lives = Math.max(0, (bear.lives ?? 0) - 1)
       bear.aim = null
       bear.shield = false
+      // What was in the bag is lost.
+      ammo[bear.seat] = 0
       this.world.jumpers.delete(bear.id)
       this.players.get(bear.id)!.respawn = seconds(C.LIVE_RESPAWN_SECONDS)
     }
@@ -176,14 +201,27 @@ export class LiveMatch {
     return this.drain()
   }
 
+  private dropCrate(): void {
+    if (this.state.ticks % seconds(C.LIVE_CRATE_SECONDS) !== seconds(C.LIVE_CRATE_SECONDS / 2)) return
+    const crates = (this.state.crates ??= [])
+    if (crates.length >= C.MAX_CRATES) return
+    this.state.dropped = (this.state.dropped ?? 0) + 1
+    crates.push(newCrate(this.state.seed, this.state.dropped))
+  }
+
   private stepRockets(): void {
     this.rockets = this.rockets.filter((rocket) => {
-      const result = P.stepRocket(this.world, rocket.body, this.wind(), this.state.bears, rocket.shooterId, ++rocket.age)
+      const { body } = rocket
+      const result =
+        body.weapon === "grenade"
+          ? P.stepGrenade(this.world, body, () => this.events.push({ type: "bounce", x: body.x, y: body.y }))
+          : P.stepRocket(this.world, body, this.wind(), this.state.bears, rocket.shooterId, ++rocket.age, this.state.crates)
       if (result === "flying") return true
       if (result === "splash") this.events.push({ type: "splash", x: rocket.body.x })
       else {
         const explosion = P.explode(this.world, rocket.body, this.state.bears)
         this.state.craters.push({ x: explosion.x, y: explosion.y, r: explosion.r })
+        P.knockCrates(this.state.crates ?? [], explosion)
         this.events.push({ type: "explosion", explosion })
       }
       return false

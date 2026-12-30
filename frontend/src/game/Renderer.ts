@@ -1,6 +1,7 @@
-import { BEAR_HEIGHT, ROCKET_MAX_SPEED, ROCKET_MIN_SPEED, GRAVITY, WATER_LEVEL, WORLD_HEIGHT, WORLD_WIDTH } from "../../../shared/constants"
+import { BEAR_HEIGHT, GRENADES_PER_CRATE, HOOK_RANGE, PATCH_HP, ROCKET_MAX_SPEED, ROCKET_MIN_SPEED, GRAVITY, WATER_LEVEL, WORLD_HEIGHT, WORLD_WIDTH } from "../../../shared/constants"
 import type { Terrain } from "../../../shared/terrain"
-import type { Aim, Bear, Explosion, Snapshot } from "../../../shared/types"
+import type { Aim, Bear, CrateKind, Explosion, Hook, Projectile, Snapshot, Weapon } from "../../../shared/types"
+import { drawCrate, drawPillow } from "./crates"
 import { drawSky, drawWater, paintTerrain } from "./scenery"
 import { drawLabel, drawToy } from "./toys"
 
@@ -37,6 +38,8 @@ export class Renderer {
   private camera = { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2, zoom: 1 }
   private manualUntil = 0
   private waterLevel = WATER_LEVEL
+  private weapon: Weapon = "rocket"
+  private crateHeights = new Map<number, number>()
   private focus: { x: number; y: number; until: number } | null = null
   private actors = new Map<number, Actor>()
   private particles: Particle[] = []
@@ -48,7 +51,7 @@ export class Renderer {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly source: () => { state: Snapshot | null; focusId: number | null; aim: Aim | null },
+    private readonly source: () => { state: Snapshot | null; focusId: number | null; aim: Aim | null; weapon: Weapon },
   ) {
     this.ctx = canvas.getContext("2d")!
     this.observer = new ResizeObserver(() => this.resize())
@@ -103,6 +106,13 @@ export class Renderer {
       this.particles.push({ x: bear.x, y: bear.y - BEAR_HEIGHT - 20, vx: 0, vy: -0.6, size: 16, color: "#c81e28", age: 0, life: 1400, text: `-${hit.damage}` })
     }
     this.focus = { x, y, until: performance.now() + 1200 }
+  }
+
+  pickup(bear: Bear | undefined, kind: CrateKind): void {
+    if (!bear) return
+    const text = kind === "patch" ? `+${PATCH_HP} hp` : `+${GRENADES_PER_CRATE} kuddgranater`
+    this.particles.push({ x: bear.x, y: bear.y - BEAR_HEIGHT - 24, vx: 0, vy: -0.5, size: 14, color: kind === "patch" ? "#2f8f2f" : "#1f4f82", age: 0, life: 1600, text })
+    this.burst(bear.x, bear.y - BEAR_HEIGHT / 2, 14, ["#ffffff", "#ffd84d"], 3, 500)
   }
 
   splash(x: number): void {
@@ -175,7 +185,8 @@ export class Renderer {
     const elapsed = Math.max(0, Math.min(50, time - this.last))
     this.last = time
     const { ctx, camera } = this
-    const { state, focusId, aim } = this.source()
+    const { state, focusId, aim, weapon } = this.source()
+    this.weapon = weapon
     const water = state?.mode === "live" && Number.isFinite(state.waterLevel) ? state.waterLevel : WATER_LEVEL
     this.waterLevel = water
     const ratio = this.canvas.width / (this.canvas.clientWidth || 1)
@@ -210,11 +221,19 @@ export class Renderer {
     if (this.ground) ctx.drawImage(this.ground, 0, 0)
 
     if (state) {
+      for (const crate of state.crates) {
+        // Eased like the toys, so the slow fall does not stutter.
+        const y = this.crateHeights.get(crate.id) ?? crate.y
+        const next = y + (crate.y - y) * ease
+        this.crateHeights.set(crate.id, next)
+        drawCrate(ctx, crate, next, time)
+      }
       for (const bear of state.bears) {
         if (!bear.alive) continue
         const at = this.actors.get(bear.id)!
         const turns = state.mode === "turns" ? state : null
         const marked = bear.id === (turns ? turns.turn.bearId : focusId)
+        if (bear.hook) this.drawHook(at, bear.hook)
         drawToy(ctx, bear, at.x, at.y, time, { phase: at.phase, stride: at.stride, airborne: !bear.grounded })
         drawLabel(ctx, bear, at.x, at.y, marked || camera.zoom > 1.1)
         if (bear.shield) this.drawShield(at.x, at.y, time)
@@ -229,8 +248,11 @@ export class Renderer {
           if (bear.id === focusId) this.drawReload(at.x, at.y, bear.reload ?? 1)
         }
       }
-      if (state.mode === "live") for (const rocket of state.projectiles) this.drawRocket(rocket)
-      else if (state.projectile) this.drawRocket(state.projectile)
+      const flying = state.mode === "live" ? state.projectiles : state.projectile ? [state.projectile] : []
+      for (const body of flying) {
+        if (body.weapon === "grenade") this.drawGrenade(body, time)
+        else this.drawRocket(body)
+      }
     }
 
     drawWater(ctx, time, water)
@@ -302,12 +324,38 @@ export class Renderer {
     ctx.save()
     ctx.translate(x, y)
     ctx.rotate(angle)
-    ctx.fillStyle = "#4d6b3c"
-    ctx.fillRect(-6, -3.5, 24, 7)
-    ctx.fillStyle = "#2f4424"
-    ctx.fillRect(15, -4.5, 4, 9)
+    // Only my own launcher shows the chosen weapon; the others keep the tube.
+    if (aim && this.weapon === "grenade") drawPillow(ctx, 13, 0, 6, 0)
+    else if (aim && this.weapon === "hook") {
+      ctx.strokeStyle = "#4a5568"
+      ctx.lineWidth = 2.5
+      ctx.beginPath()
+      ctx.moveTo(6, 0)
+      ctx.lineTo(15, 0)
+      ctx.arc(15, -3.5, 3.5, Math.PI / 2, -Math.PI / 2, true)
+      ctx.stroke()
+    } else {
+      ctx.fillStyle = "#4d6b3c"
+      ctx.fillRect(-6, -3.5, 24, 7)
+      ctx.fillStyle = "#2f4424"
+      ctx.fillRect(15, -4.5, 4, 9)
+    }
     ctx.restore()
     if (!aim) return
+
+    // The hook flies straight, so show the line and how far it reaches.
+    if (this.weapon === "hook") {
+      ctx.save()
+      ctx.strokeStyle = "rgba(255,255,255,0.9)"
+      ctx.lineWidth = 2
+      ctx.setLineDash([6, 8])
+      ctx.beginPath()
+      ctx.moveTo(x + Math.cos(aim.angle) * 22, y + Math.sin(aim.angle) * 22)
+      ctx.lineTo(x + Math.cos(aim.angle) * HOOK_RANGE, y + Math.sin(aim.angle) * HOOK_RANGE)
+      ctx.stroke()
+      ctx.restore()
+      return
+    }
 
     // Short preview of the arc: enough to judge direction and power, not where it lands.
     const speed = ROCKET_MIN_SPEED + aim.power * (ROCKET_MAX_SPEED - ROCKET_MIN_SPEED)
@@ -322,6 +370,36 @@ export class Renderer {
       ctx.fill()
       ctx.stroke()
     }
+  }
+
+  private drawHook(at: { x: number; y: number }, hook: Hook) {
+    const ctx = this.ctx
+    ctx.strokeStyle = "#6b4a2f"
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(at.x, at.y - BEAR_HEIGHT / 2)
+    ctx.lineTo(hook.x, hook.y)
+    ctx.stroke()
+    ctx.strokeStyle = "#4a5568"
+    ctx.lineWidth = 2.5
+    ctx.beginPath()
+    ctx.arc(hook.x, hook.y, 4, 0, Math.PI * 1.5)
+    ctx.stroke()
+  }
+
+  private drawGrenade({ x, y, vx, fuse = 0 }: Projectile, time: number) {
+    drawPillow(this.ctx, x, y - 4, 7, (x + vx) / 14)
+    // The seconds left on the fuse, blinking at the end.
+    const left = Math.ceil(fuse / 60)
+    if (left <= 1 && Math.floor(time / 100) % 2) return
+    const ctx = this.ctx
+    ctx.font = "900 12px system-ui, sans-serif"
+    ctx.textAlign = "center"
+    ctx.lineWidth = 3
+    ctx.strokeStyle = "white"
+    ctx.strokeText(String(left), x, y - 16)
+    ctx.fillStyle = "#c81e28"
+    ctx.fillText(String(left), x, y - 16)
   }
 
   private drawRocket({ x, y, vx, vy }: { x: number; y: number; vx: number; vy: number }) {

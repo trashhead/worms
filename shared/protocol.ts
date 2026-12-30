@@ -1,4 +1,4 @@
-import type { Aim, GameDetails, MatchEvent, Snapshot } from "./types"
+import type { Aim, GameDetails, MatchEvent, Snapshot, Weapon } from "./types"
 
 export type ClientMessage =
   | { type: "watch"; gameId: string }
@@ -7,7 +7,7 @@ export type ClientMessage =
   | { type: "input"; left: boolean; right: boolean }
   | { type: "jump" }
   | ({ type: "aim" } & Aim)
-  | ({ type: "fire" } & Aim)
+  | ({ type: "fire"; weapon?: Weapon } & Aim)
 
 export type ServerMessage =
   /** Full state: sent on watch and whenever players, status or the turn changes. */

@@ -1,8 +1,9 @@
 import * as C from "./constants"
+import { collectCrates, newCrate, stepCrates } from "./items"
 import * as P from "./physics"
 import { createRandom } from "./random"
 import { Terrain } from "./terrain"
-import type { Aim, Bear, MatchEvent, MatchState, Phase, Projectile, Species, Theme, TurnSnapshot } from "./types"
+import type { Aim, Bear, MatchEvent, MatchState, Phase, Projectile, Species, Theme, TurnSnapshot, Weapon } from "./types"
 
 export const SPECIES: Species[] = ["bear", "bunny", "frog", "elephant"]
 
@@ -91,6 +92,8 @@ export class Match {
       bears: this.state.bears,
       turn: this.state.turn,
       projectile: this.projectile,
+      crates: this.state.crates ?? [],
+      ammo: this.state.ammo ?? {},
       aim: this.aim,
     }
   }
@@ -113,10 +116,24 @@ export class Match {
     this.activeBear.facing = Math.cos(this.aim.angle) >= 0 ? 1 : -1
   }
 
-  fire(aim: Aim): void {
+  fire(aim: Aim, weapon: Weapon = "rocket"): void {
     const bear = this.activeBear
     if (this.phase !== "aiming" || !bear.alive) return
-    this.projectile = P.launch(bear, aim)
+    // Swinging over somewhere else is part of moving: the turn goes on.
+    if (weapon === "hook") {
+      if (bear.hook) return
+      this.events.push({ type: "fire", weapon })
+      P.throwHook(bear, aim)
+      this.aim = null
+      return
+    }
+    if (weapon === "grenade") {
+      const stock = this.state.ammo?.[bear.seat] ?? 0
+      if (stock < 1) return
+      this.state.ammo![bear.seat] = stock - 1
+    } else weapon = "rocket"
+    this.events.push({ type: "fire", weapon })
+    this.projectile = P.launch(bear, aim, weapon)
     this.projectileAge = 0
     this.aim = null
     this.phase = "flying"
@@ -145,6 +162,10 @@ export class Match {
     // A bear that fell or drowned on its own turn loses the rest of it.
     if (this.phase === "aiming" && !this.activeBear.alive) this.startSettling()
 
+    const ammo = (this.state.ammo ??= {})
+    this.state.crates = stepCrates(this.world, this.state.crates ?? [], this.events)
+    this.state.crates = collectCrates(this.state.crates, this.state.bears, ammo, this.events)
+
     if (this.phase === "settling") {
       this.settleTicks++
       const moving = this.state.bears.some((bear) => bear.alive && !bear.grounded)
@@ -171,6 +192,7 @@ export class Match {
   private endTurn(): void {
     this.phase = "waiting"
     this.projectile = null
+    for (const bear of this.state.bears) bear.hook = null
     this.aim = null
     this.input = { left: false, right: false }
     this.ticksLeft = C.TURN_SECONDS * C.TICK_RATE
@@ -198,17 +220,29 @@ export class Match {
     lastBear[seat] = bear.id
     const number = turn.number + 1
     this.state.turn = { number, seat, bearId: bear.id, wind: P.windFor(this.state.seed, number) }
+    this.maybeDropCrate(number)
+  }
+
+  private maybeDropCrate(turn: number): void {
+    const crates = (this.state.crates ??= [])
+    if (crates.length >= C.MAX_CRATES || createRandom(this.state.seed ^ (turn * 31337))() >= C.TURN_CRATE_CHANCE) return
+    this.state.dropped = (this.state.dropped ?? 0) + 1
+    crates.push(newCrate(this.state.seed, this.state.dropped))
   }
 
   private stepProjectile(): void {
     const rocket = this.projectile!
     const { wind, bearId } = this.state.turn
-    const result = P.stepRocket(this.world, rocket, wind, this.state.bears, bearId, ++this.projectileAge)
+    const result =
+      rocket.weapon === "grenade"
+        ? P.stepGrenade(this.world, rocket, () => this.events.push({ type: "bounce", x: rocket.x, y: rocket.y }))
+        : P.stepRocket(this.world, rocket, wind, this.state.bears, bearId, ++this.projectileAge, this.state.crates)
     if (result === "flying") return
     if (result === "splash") this.events.push({ type: "splash", x: rocket.x })
     else {
       const explosion = P.explode(this.world, rocket, this.state.bears)
       this.state.craters.push({ x: explosion.x, y: explosion.y, r: explosion.r })
+      P.knockCrates(this.state.crates ?? [], explosion)
       this.events.push({ type: "explosion", explosion })
     }
     this.projectile = null
