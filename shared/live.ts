@@ -3,7 +3,7 @@ import { collectCrates, newCrate, stepCrates } from "./items"
 import { SPECIES } from "./match"
 import * as P from "./physics"
 import { createRandom } from "./random"
-import { Terrain } from "./terrain"
+import { MAP_LAYOUT, Terrain } from "./terrain"
 import type { Aim, Bear, LiveSnapshot, LiveState, MatchEvent, Projectile, Theme, Weapon } from "./types"
 
 const seconds = (value: number) => Math.round(value * C.TICK_RATE)
@@ -38,7 +38,7 @@ export class LiveMatch {
   private countdown = seconds(C.LIVE_COUNTDOWN_SECONDS)
 
   constructor(readonly state: LiveState) {
-    this.terrain = Terrain.generate(state.seed, state.craters)
+    this.terrain = Terrain.generate(state.seed, state.craters, state.map ?? 1)
     this.world = P.createWorld(this.terrain)
     this.random = createRandom(state.seed ^ state.ticks ^ 0x11fe)
     this.world.waterLevel = this.waterLevel()
@@ -82,7 +82,7 @@ export class LiveMatch {
     for (let id = 0; id < bears.length; id++) {
       bears[id] ??= { ...bears.find(Boolean)!, id, seat: id, lives: 0, hp: 0, alive: false }
     }
-    return new LiveMatch({ seed, theme, craters: [], bears, ticks: 0, winnerSeat: null, finished: false })
+    return new LiveMatch({ map: MAP_LAYOUT, seed, theme, craters: [], bears, ticks: 0, winnerSeat: null, finished: false })
   }
 
   snapshot(): LiveSnapshot {

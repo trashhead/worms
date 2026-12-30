@@ -87,7 +87,7 @@ export class GameClient {
     if (this.seed !== match.seed || match.craters.length > this.craterCount) {
       this.seed = match.seed
       this.craterCount = match.craters.length
-      this.terrain = Terrain.generate(match.seed, match.craters)
+      this.terrain = Terrain.generate(match.seed, match.craters, match.map ?? 1)
       this.renderer?.setTerrain(this.terrain)
     }
     if (running) return this.snapshot(running)

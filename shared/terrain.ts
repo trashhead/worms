@@ -7,10 +7,16 @@ export interface Crater {
   r: number
 }
 
+/** The layout new matches get. Stored with the match, so ongoing ones keep their ground. */
+export const MAP_LAYOUT = 2
+
+/** Mask value of floating islands, where they are not part of a hill. */
+const ISLAND = 2
+
 /**
  * Destructible ground as a one-byte-per-pixel mask.
  *
- * Server and client both build it from (seed, craters), so only those are stored and sent.
+ * Server and client both build it from (seed, craters, layout), so only those are stored and sent.
  * Generation sticks to + - * / because Math.sin and friends may differ between engines.
  */
 export class Terrain {
@@ -18,7 +24,7 @@ export class Terrain {
   readonly height = WORLD_HEIGHT
   readonly mask = new Uint8Array(WORLD_WIDTH * WORLD_HEIGHT)
 
-  static generate(seed: number, craters: Crater[] = []): Terrain {
+  static generate(seed: number, craters: Crater[] = [], layout = MAP_LAYOUT): Terrain {
     const terrain = new Terrain()
     const random = createRandom(seed)
 
@@ -35,14 +41,8 @@ export class Terrain {
     }
 
     // Floating islands.
-    const islands = 2 + Math.floor(random() * 3)
-    for (let i = 0; i < islands; i++) {
-      const cx = Math.round(200 + random() * (terrain.width - 400))
-      const cy = Math.round(220 + random() * 170)
-      const rx = Math.round(60 + random() * 90)
-      const ry = Math.round(18 + random() * 22)
-      terrain.fillIsland(cx, cy, rx, ry)
-    }
+    if (layout >= 2) terrain.spreadIslands(random)
+    else terrain.scatterIslands(random)
 
     // Caves.
     const caves = 4 + Math.floor(random() * 5)
@@ -62,17 +62,48 @@ export class Terrain {
     const px = Math.floor(x)
     const py = Math.floor(y)
     if (px < 0 || px >= this.width || py < 0 || py >= this.height) return false
-    return this.mask[py * this.width + px] === 1
+    return this.mask[py * this.width + px] !== 0
+  }
+
+  /** Solid, and not just a floating island. */
+  isGround(x: number, y: number): boolean {
+    return this.isSolid(x, y) && this.mask[Math.floor(y) * this.width + Math.floor(x)] !== ISLAND
   }
 
   carve({ x, y, r }: Crater): void {
     this.forEllipse(x, y, r, r, (index) => (this.mask[index] = 0))
   }
 
+  /** The first layout: a few islands wherever they happen to end up. */
+  private scatterIslands(random: () => number): void {
+    const islands = 2 + Math.floor(random() * 3)
+    for (let i = 0; i < islands; i++) {
+      const cx = Math.round(200 + random() * (this.width - 400))
+      const cy = Math.round(220 + random() * 170)
+      const rx = Math.round(60 + random() * 90)
+      const ry = Math.round(18 + random() * 22)
+      this.fillIsland(cx, cy, rx, ry)
+    }
+  }
+
+  /** One island in each stretch of the map, so there is a way across with the hook. */
+  private spreadIslands(random: () => number): void {
+    const count = 6
+    const stretch = (this.width - 240) / count
+    for (let i = 0; i < count; i++) {
+      const cx = Math.round(120 + stretch * (i + 0.3 + random() * 0.4))
+      // Every other one higher up.
+      const cy = Math.round((i % 2 ? 240 : 330) + random() * 70)
+      const rx = Math.round(50 + random() * 55)
+      const ry = Math.round(18 + random() * 20)
+      this.fillIsland(cx, cy, rx, ry)
+    }
+  }
+
   private fillIsland(cx: number, cy: number, rx: number, ry: number): void {
     // Flat-ish top, rounder underside.
     this.forEllipse(cx, cy, rx, ry, (index, _dx, dy) => {
-      if (dy >= -ry * 0.45) this.mask[index] = 1
+      if (dy >= -ry * 0.45) this.mask[index] ||= ISLAND
     })
   }
 

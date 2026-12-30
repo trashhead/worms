@@ -59,7 +59,7 @@ describe("crates", () => {
     const { match, bear } = withCrate("patch")
     const x = bear.x + 60
     match.state.crates = [{ id: 1, kind: "patch", x, y: 100, landed: false }]
-    const world = createWorld(Terrain.generate(match.state.seed))
+    const world = createWorld(Terrain.generate(match.state.seed, [], match.state.map))
     knockCrates(match.state.crates, { x: x - 10, y: 95, r: 40, hits: [] })
     let crates = match.state.crates
     crates = stepCrates(world, crates, [])
@@ -98,6 +98,17 @@ describe("crates", () => {
     match.fire({ angle: -Math.PI / 2, power: 1 }, "hook")
     for (let i = 0; i < 60; i++) match.step()
     expect(bear.hook).toBeNull()
+  })
+
+  test("most crates fall past an island, the rest land on it", () => {
+    const terrain = new Terrain()
+    // Ground at 600 and an island (mask value 2) at 360.
+    terrain.mask.fill(1, terrain.width * 600, terrain.width * 640)
+    terrain.mask.fill(2, terrain.width * 360, terrain.width * 400)
+    const world = createWorld(terrain)
+    let crates: Crate[] = [true, false].map((behind, id) => ({ id, kind: "patch", x: 800, y: 100, landed: false, behind }))
+    for (let i = 0; i < 1000; i++) crates = stepCrates(world, crates, [])
+    expect(crates.map((crate) => Math.round(crate.y / 10) * 10)).toEqual([600, 360])
   })
 
   test("live matches drop crates that parachute down", () => {

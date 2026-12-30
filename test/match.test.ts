@@ -18,6 +18,9 @@ describe("terrain", () => {
     const craters = [{ x: 500, y: 600, r: 50 }]
     expect(Terrain.generate(42, craters).mask).toEqual(Terrain.generate(42, craters).mask)
     expect(Terrain.generate(43).mask).not.toEqual(Terrain.generate(42).mask)
+    // Matches stored before the islands were spread out must keep their ground.
+    const first = new Bun.CryptoHasher("sha256").update(Terrain.generate(42, [], 1).mask.map((value) => (value ? 1 : 0))).digest("hex")
+    expect(first.startsWith("5ab989992e75f083")).toBe(true)
   })
 })
 

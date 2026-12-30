@@ -12,6 +12,8 @@ export interface Crate {
   y: number
   /** Standing on the ground, parachute gone. */
   landed: boolean
+  /** Falls behind the floating islands instead of landing on them. */
+  behind?: boolean
   /** Set once the crate has moved; an explosion throws it. */
   vx?: number
   vy?: number
@@ -82,6 +84,8 @@ export interface Turn {
 export type Phase = "waiting" | "aiming" | "flying" | "settling"
 
 export interface MatchState extends Loot {
+  /** Map layout; missing means the first one. */
+  map?: number
   seed: number
   theme: Theme
   craters: Crater[]
@@ -94,6 +98,8 @@ export interface MatchState extends Loot {
 }
 
 export interface LiveState extends Loot {
+  /** Map layout; missing means the first one. */
+  map?: number
   seed: number
   theme: Theme
   craters: Crater[]

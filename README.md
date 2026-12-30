@@ -45,6 +45,7 @@ Lådor singlar ner i fallskärm. Gå in i dem för att plocka upp.
 
 - **Kuddgranat** (brun låda, 2 stycken): studsar och smäller efter 3 sekunder. Byt vapen med knappen ovanför avfyraren, eller Q.
 - **Lappkit** (vit låda): syr tillbaka 40 hp.
+- De flesta faller bakom de flytande öarna och landar på marken. Var femte kan fastna däruppe.
 - Smällar knuffar lådorna. Skjut loss en från en platå, putta den mot dig själv eller i sjön så att motståndaren blir utan.
 
 ### Änterhake

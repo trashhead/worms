@@ -9,6 +9,7 @@ import QrCodeScanner from "@mui/icons-material/QrCodeScanner"
 import { InstallButton } from "./InstallButton"
 import { QrScanner } from "./QrScanner"
 import { UserMenu } from "./UserMenu"
+import { Version } from "./Version"
 
 interface Props {
   user: User
@@ -103,6 +104,7 @@ export function Home({ user, providers, onError }: Props) {
           </Card>
         ))}
         <InstallButton />
+        <Version />
       </Stack>
     </Container>
   )

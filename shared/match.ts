@@ -2,7 +2,7 @@ import * as C from "./constants"
 import { collectCrates, newCrate, stepCrates } from "./items"
 import * as P from "./physics"
 import { createRandom } from "./random"
-import { Terrain } from "./terrain"
+import { MAP_LAYOUT, Terrain } from "./terrain"
 import type { Aim, Bear, MatchEvent, MatchState, Phase, Projectile, Species, Theme, TurnSnapshot, Weapon } from "./types"
 
 export const SPECIES: Species[] = ["bear", "bunny", "frog", "elephant"]
@@ -30,7 +30,7 @@ export class Match {
   private events: MatchEvent[] = []
 
   constructor(readonly state: MatchState) {
-    this.terrain = Terrain.generate(state.seed, state.craters)
+    this.terrain = Terrain.generate(state.seed, state.craters, state.map ?? 1)
     this.world = P.createWorld(this.terrain)
   }
 
@@ -65,6 +65,7 @@ export class Match {
     const firstSeat = seats[Math.floor(random() * seats.length)]!
     const firstBear = bears.find((bear) => bear.seat === firstSeat)!
     return new Match({
+      map: MAP_LAYOUT,
       seed,
       theme,
       craters: [],

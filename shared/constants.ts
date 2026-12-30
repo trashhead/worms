@@ -50,6 +50,8 @@ export const CRATE_DRAG = 0.97
 /** Hit points a patch kit sews back. */
 export const PATCH_HP = 40
 export const MAX_CRATES = 4
+/** Share of crates that fall past the floating islands. */
+export const CRATE_BEHIND_CHANCE = 0.8
 /** The grappling hook never runs out. */
 export const HOOK_SPEED = 14
 export const HOOK_RANGE = 460

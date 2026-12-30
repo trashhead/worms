@@ -10,21 +10,27 @@ export type Ammo = Record<number, number>
 export function newCrate(seed: number, id: number): Crate {
   const random = createRandom(seed + id * 104729)
   const kind: CrateKind = random() < 0.55 ? "grenade" : "patch"
-  return { id, kind, x: Math.round(160 + random() * (C.WORLD_WIDTH - 320)), y: 30, landed: false }
+  const x = Math.round(160 + random() * (C.WORLD_WIDTH - 320))
+  return { id, kind, x, y: 30, landed: false, behind: random() < C.CRATE_BEHIND_CHANCE }
 }
 
 const HALF = C.CRATE_SIZE / 2
 
+/** Whether this pixel stops the crate. */
+function stops(world: World, crate: Crate, x: number, y: number): boolean {
+  return crate.behind ? world.terrain.isGround(x, y) : world.terrain.isSolid(x, y)
+}
+
 /** Whether the crate rests on something. */
 function supported(world: World, crate: Crate): boolean {
-  for (let dx = -HALF; dx <= HALF; dx += 4) if (world.terrain.isSolid(crate.x + dx, crate.y + 1)) return true
+  for (let dx = -HALF; dx <= HALF; dx += 4) if (stops(world, crate, crate.x + dx, crate.y + 1)) return true
   return false
 }
 
-/** Whether terrain overlaps a crate whose bottom edge is centred on (x, y). */
-function blocked(world: World, x: number, y: number): boolean {
+/** Whether terrain overlaps the crate if its bottom edge were centred on (x, y). */
+function blocked(world: World, crate: Crate, x: number, y: number): boolean {
   for (let dy = 0; dy < C.CRATE_SIZE; dy += 4)
-    for (let dx = -HALF; dx <= HALF; dx += 4) if (world.terrain.isSolid(x + dx, y - dy)) return true
+    for (let dx = -HALF; dx <= HALF; dx += 4) if (stops(world, crate, x + dx, y - dy)) return true
   return false
 }
 
@@ -40,11 +46,11 @@ function moveCrate(world: World, crate: Crate): void {
   crate.vy = vy
   for (let i = 0; i < steps; i++) {
     if (crate.vx) {
-      if (blocked(world, crate.x + vx / steps, crate.y)) crate.vx = 0
+      if (blocked(world, crate, crate.x + vx / steps, crate.y)) crate.vx = 0
       else crate.x += vx / steps
     }
     if (vy < 0) {
-      if (blocked(world, crate.x, crate.y + vy / steps)) crate.vy = 0
+      if (blocked(world, crate, crate.x, crate.y + vy / steps)) crate.vy = 0
       else crate.y += vy / steps
     } else if (supported(world, crate)) {
       crate.vx = 0

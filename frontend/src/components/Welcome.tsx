@@ -2,6 +2,7 @@ import { Box, Button, Card, CardContent, Divider, Stack, TextField, Typography }
 import { useState } from "react"
 import type { Session, User } from "../../../shared/types"
 import { api, googleSignInUrl } from "../lib/api"
+import { Version } from "./Version"
 
 interface Props {
   invited: boolean
@@ -45,6 +46,7 @@ export function Welcome(props: Props) {
                 </Button>
               </>
             )}
+            <Version />
           </Stack>
         </CardContent>
       </Card>

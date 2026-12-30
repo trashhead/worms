@@ -1,6 +1,6 @@
 import { BEAR_HEIGHT, GRENADES_PER_CRATE, HOOK_RANGE, PATCH_HP, ROCKET_MAX_SPEED, ROCKET_MIN_SPEED, GRAVITY, WATER_LEVEL, WORLD_HEIGHT, WORLD_WIDTH } from "../../../shared/constants"
 import type { Terrain } from "../../../shared/terrain"
-import type { Aim, Bear, CrateKind, Explosion, Hook, Projectile, Snapshot, Weapon } from "../../../shared/types"
+import type { Aim, Bear, Crate, CrateKind, Explosion, Hook, Projectile, Snapshot, Weapon } from "../../../shared/types"
 import { drawCrate, drawPillow } from "./crates"
 import { drawSky, drawWater, paintTerrain } from "./scenery"
 import { drawLabel, drawToy } from "./toys"
@@ -218,16 +218,13 @@ export class Renderer {
     ctx.scale(camera.zoom, camera.zoom)
     ctx.translate(-camera.x, -camera.y)
 
+    // Crates falling past the islands go behind them.
+    const behind = (crate: Crate) => !!crate.behind && !crate.landed
+    this.drawCrates(state?.crates.filter(behind) ?? [], time, ease)
     if (this.ground) ctx.drawImage(this.ground, 0, 0)
 
     if (state) {
-      for (const crate of state.crates) {
-        // Eased like the toys, so the slow fall does not stutter.
-        const y = this.crateHeights.get(crate.id) ?? crate.y
-        const next = y + (crate.y - y) * ease
-        this.crateHeights.set(crate.id, next)
-        drawCrate(ctx, crate, next, time)
-      }
+      this.drawCrates(state.crates.filter((crate) => !behind(crate)), time, ease)
       for (const bear of state.bears) {
         if (!bear.alive) continue
         const at = this.actors.get(bear.id)!
@@ -257,6 +254,16 @@ export class Renderer {
 
     drawWater(ctx, time, water)
     this.drawParticles(elapsed)
+  }
+
+  private drawCrates(crates: Crate[], time: number, ease: number) {
+    for (const crate of crates) {
+      // Eased like the toys, so the slow fall does not stutter.
+      const y = this.crateHeights.get(crate.id) ?? crate.y
+      const next = y + (crate.y - y) * ease
+      this.crateHeights.set(crate.id, next)
+      drawCrate(this.ctx, crate, next, time)
+    }
   }
 
   private drawMarker(bear: Bear, at: { x: number; y: number }, time: number) {
