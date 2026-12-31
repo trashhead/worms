@@ -193,3 +193,41 @@ test("unknown game modes are refused", async () => {
   const player = await guest("Nils")
   expect((await player.call("/api/games", { mode: "chess" })).status).toBe(400)
 })
+
+test("one player can play against bots in both modes", async () => {
+  for (const mode of ["turns", "live"] as const) {
+    const player = await guest("Solo")
+    const other = await guest("Olle")
+    const { id } = (await player.call("/api/games", { mode })).body
+    expect((await other.call(`/api/games/${id}/bots`)).status).toBe(403)
+    const [, bot] = (await player.call(`/api/games/${id}/bots`)).body.players
+    expect(bot).toMatchObject({ bot: true, online: true, seat: 1 })
+    expect((await player.call(`/api/games/${id}/bots/${bot.userId}`, undefined, "DELETE")).body.players).toHaveLength(1)
+    for (let i = 0; i < 3; i++) expect((await player.call(`/api/games/${id}/bots`)).status).toBe(200)
+    expect((await player.call(`/api/games/${id}/bots`)).status).toBe(400)
+
+    const client = connect(player.cookie)
+    await client.open
+    client.send({ type: "watch", gameId: id })
+    await client.waitFor((message) => message.type === "game")
+    const started = (await player.call(`/api/games/${id}/start`)).body
+    expect(started.status).toBe("playing")
+
+    if (mode === "turns" && started.match.turn.seat === 0) {
+      client.send({ type: "begin" })
+      client.send({ type: "fire", angle: -Math.PI / 2, power: 0.1 })
+    }
+    // Nobody but the bots acts from here on.
+    const seen = client.messages.length
+    const isShot = (message: ServerMessage) => message.type === "event" && message.event.type === "fire" && message.event.weapon !== "hook"
+    if (mode === "live") await client.waitFor(isShot, 30_000)
+    else await client.waitFor((message) => client.messages.indexOf(message) >= seen && message.type === "snapshot" && message.snapshot.mode === "turns" && message.snapshot.turn.seat !== 0 && message.snapshot.phase === "flying", 60_000)
+
+    // With the only person gone, the match is over.
+    expect((await player.call(`/api/games/${id}/leave`)).status).toBe(200)
+    const [game] = (await player.call("/api/games", undefined, "GET")).body
+    expect(game.status).toBe("finished")
+    expect(game.winnerSeat).toBeGreaterThan(0)
+    client.socket.close()
+  }
+}, 120_000)

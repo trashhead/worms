@@ -1,4 +1,6 @@
-import { Box, Button, Card, CardContent, Chip, Container, Stack, Typography } from "@mui/material"
+import { Box, Button, Card, CardContent, Chip, Container, IconButton, Stack, Typography } from "@mui/material"
+import Close from "@mui/icons-material/Close"
+import SmartToy from "@mui/icons-material/SmartToy"
 import { QRCodeSVG } from "qrcode.react"
 import { useState } from "react"
 import { MAX_PLAYERS, MIN_PLAYERS, TEAM_COLORS, TEAM_NAMES } from "../../../shared/constants"
@@ -52,8 +54,18 @@ export function Lobby({ game, user, onError }: { game: GameDetails; user: User; 
             <Box sx={{ width: 16, height: 16, borderRadius: "50%", bgcolor: TEAM_COLORS[player.seat] }} />
             <Typography sx={{ flex: 1 }}>{player.name} · {TEAM_NAMES[player.seat]}</Typography>
             {!player.online && <Chip size="small" label="inte här" />}
+            {player.bot && owner && (
+              <IconButton size="small" aria-label={`Ta bort ${player.name}`} onClick={() => api.removeBot(game.id, player.userId).catch(fail)}>
+                <Close fontSize="small" />
+              </IconButton>
+            )}
           </Stack>
         ))}
+        {owner && game.players.length < MAX_PLAYERS && (
+          <Button variant="outlined" startIcon={<SmartToy />} onClick={() => api.addBot(game.id).catch(fail)}>
+            Lägg till bot
+          </Button>
+        )}
 
         {owner ? (
           <Button variant="contained" size="large" disabled={game.players.length < MIN_PLAYERS || missing} onClick={() => api.start(game.id).catch(fail)}>

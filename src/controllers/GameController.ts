@@ -1,5 +1,5 @@
 import { IsIn, IsOptional, IsString, Length } from "class-validator"
-import { Authorized, Body, CurrentUser, Get, JsonController, Param, Post } from "routing-controllers"
+import { Authorized, Body, CurrentUser, Delete, Get, JsonController, Param, Post } from "routing-controllers"
 import { Service } from "typedi"
 import type { GameDetails, GameMode, GameSummary, User } from "../../shared/types"
 import { GameService } from "../services/GameService"
@@ -40,6 +40,16 @@ export class GameController {
   @Post("/:id/start")
   start(@CurrentUser() user: User, @Param("id") id: string): GameDetails {
     return this.games.start(user, id)
+  }
+
+  @Post("/:id/bots")
+  addBot(@CurrentUser() user: User, @Param("id") id: string): GameDetails {
+    return this.games.addBot(user, id)
+  }
+
+  @Delete("/:id/bots/:botId")
+  removeBot(@CurrentUser() user: User, @Param("id") id: string, @Param("botId") botId: string): GameDetails {
+    return this.games.removeBot(user, id, botId)
   }
 
   @Post("/:id/leave")

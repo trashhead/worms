@@ -137,6 +137,7 @@ export class RealtimeService {
       return // Deleted; "games-changed" tells the players.
     }
     this.broadcast(gameId, message)
+    this.matches.ensureBotTurn(gameId)
   }
 
   private broadcast(gameId: string, message: ServerMessage): void {

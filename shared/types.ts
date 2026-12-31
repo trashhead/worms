@@ -150,6 +150,8 @@ export interface PlayerInfo {
   name: string
   seat: number
   online: boolean
+  /** Played by the server. */
+  bot: boolean
 }
 
 export interface GameSummary {

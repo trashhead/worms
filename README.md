@@ -12,7 +12,7 @@ bun run dev:frontend   # http://localhost:5173 (öppna den här)
 
 I VS Code: kör **Kuddkrig: backend + frontend** i Run and Debug (kräver tillägget *Bun for Visual Studio Code*).
 
-Testa två spelare genom att öppna spelet i ett vanligt och ett inkognitofönster.
+Testa ensam genom att lägga till en bot i lobbyn, eller med två spelare genom att öppna spelet i ett vanligt och ett inkognitofönster.
 Testa på telefonen genom att öppna Vites *Network*-adress på samma nätverk.
 Installation som app kräver HTTPS, alltså en driftsatt version.
 
@@ -38,6 +38,12 @@ Skapa en OAuth-klient (webbapp) i Google Cloud Console med callback-adressen
 - Tre respawns, med en kort stunds skydd efter varje. Sist kvar vinner.
 - Efter tre minuter stiger vattnet.
 - Alla måste vara inne för att starta. Lämnar alla pausas matchen; lämnar en står dennes mjukis kvar.
+
+### Bottar
+
+Den som skapat spelet kan lägga till upp till tre bottar i lobbyn, i båda spellägena, och börja direkt.
+I turbaserat spelar bottarna när någon har spelet öppet, så att deras drag syns. Ger sista människan upp tar matchen slut.
+Hur bra de siktar ställs in med `ANGLE_ERROR` och `POWER_ERROR` i `shared/bot.ts`.
 
 ### Lådor
 

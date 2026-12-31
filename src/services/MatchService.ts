@@ -1,5 +1,6 @@
 import { Service } from "typedi"
-import { TICK_RATE } from "../../shared/constants"
+import { Bot, type BotView } from "../../shared/bot"
+import { TICK_RATE, WATER_LEVEL } from "../../shared/constants"
 import { Match } from "../../shared/match"
 import type { ClientMessage } from "../../shared/protocol"
 import type { MatchEvent, MatchState, TurnSnapshot } from "../../shared/types"
@@ -43,7 +44,19 @@ export class MatchService {
       if (!running) this.start(game)
       return
     }
-    const { match } = running!
+    this.apply(running!.match, message)
+  }
+
+  /** Lets a bot play if it is its turn. Called while someone is watching, so its moves are seen. */
+  ensureBotTurn(gameId: string): void {
+    if (this.live.has(gameId)) return
+    const game = this.games.findById(gameId)
+    if (!game || game.mode !== "turns" || game.status !== "playing" || !game.match) return
+    const { seat } = (game.match as MatchState).turn
+    if (game.players.some((player) => player.bot && player.seat === seat)) this.start(game, new Bot())
+  }
+
+  private apply(match: Match, message: ClientMessage): void {
     if (message.type === "input") match.setInput(message.left === true, message.right === true)
     else if (message.type === "jump") match.jump()
     else if (message.type === "aim") match.setAim(message)
@@ -75,7 +88,7 @@ export class MatchService {
     this.live.clear()
   }
 
-  private start(game: GameRecord): void {
+  private start(game: GameRecord, bot?: Bot): void {
     const match = new Match(game.match as MatchState)
     match.begin()
 
@@ -89,8 +102,10 @@ export class MatchService {
       last = now
       while (pending >= TICK_MS && this.live.get(game.id)?.match === match) {
         pending -= TICK_MS
+        if (bot && match.phase === "aiming") for (const message of bot.step(botView(match))) this.apply(match, message)
         this.handle(game.id, match, match.step())
-        if (++ticks % SNAPSHOT_EVERY === 0 && this.live.has(game.id)) {
+        // A bot may already have started the next turn.
+        if (++ticks % SNAPSHOT_EVERY === 0 && this.live.get(game.id)?.match === match) {
           this.bus.emit("snapshot", game.id, match.snapshot())
         }
       }
@@ -115,5 +130,19 @@ export class MatchService {
     this.games.saveMatch(gameId, match.state.finished ? "finished" : "playing", match.state)
     const game = this.games.findById(gameId)
     this.bus.emit("game-changed", gameId, game?.players.map((player) => player.userId) ?? [])
+  }
+}
+
+function botView(match: Match): BotView {
+  const { state, terrain, activeBear: bear, secondsLeft } = match
+  return {
+    terrain,
+    waterLevel: WATER_LEVEL,
+    wind: state.turn.wind,
+    bears: state.bears,
+    crates: state.crates ?? [],
+    bear,
+    grenades: state.ammo?.[bear.seat] ?? 0,
+    secondsLeft,
   }
 }

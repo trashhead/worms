@@ -1,6 +1,6 @@
 import { Service } from "typedi"
 import type { GameMode, GameStatus, LiveState, MatchState } from "../../shared/types"
-import { Database } from "../database"
+import { BOTS, Database } from "../database"
 
 export interface GameRecord {
   id: string
@@ -10,7 +10,7 @@ export interface GameRecord {
   ownerId: string
   match: MatchState | LiveState | null
   updatedAt: number
-  players: { userId: string; name: string; seat: number }[]
+  players: { userId: string; name: string; seat: number; bot: boolean }[]
 }
 
 interface GameRow {
@@ -89,6 +89,7 @@ export class GameRepository {
          WHERE game_players.game_id = ? ORDER BY game_players.seat`,
       )
       .all(row.id)
+      .map((player) => ({ ...player, bot: BOTS.some((bot) => bot.id === player.userId) }))
     return {
       id: row.id,
       code: row.code,

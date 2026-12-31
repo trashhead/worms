@@ -1,6 +1,13 @@
 import { Database as Sqlite } from "bun:sqlite"
 import { Service } from "typedi"
 
+/** One fewer than fits in a game, since someone has to create it. */
+export const BOTS = [
+  { id: "bot-1", name: "Bot-Bosse" },
+  { id: "bot-2", name: "Bot-Berit" },
+  { id: "bot-3", name: "Bot-Bertil" },
+]
+
 @Service()
 export class Database {
   readonly db: Sqlite
@@ -42,6 +49,8 @@ export class Database {
         UNIQUE (game_id, seat)
       );
     `)
+    // Bots are players like any other, shared by all games.
+    for (const bot of BOTS) this.db.query("INSERT OR IGNORE INTO users (id, name, created_at) VALUES (?, ?, 0)").run(bot.id, bot.name)
     this.addColumn("users", "picture", "TEXT")
     this.addColumn("games", "mode", "TEXT NOT NULL DEFAULT 'turns'")
   }

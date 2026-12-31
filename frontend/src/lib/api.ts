@@ -22,5 +22,7 @@ export const api = {
   create: (mode: GameMode) => request<GameDetails>("/api/games", "POST", { mode }),
   join: (code: string) => request<GameDetails>("/api/games/join", "POST", { code }),
   start: (id: string) => request<GameDetails>(`/api/games/${id}/start`, "POST"),
+  addBot: (id: string) => request<GameDetails>(`/api/games/${id}/bots`, "POST"),
+  removeBot: (id: string, botId: string) => request<GameDetails>(`/api/games/${id}/bots/${botId}`, "DELETE"),
   leave: (id: string) => request<{ ok: true }>(`/api/games/${id}/leave`, "POST"),
 }

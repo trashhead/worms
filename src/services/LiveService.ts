@@ -1,4 +1,5 @@
 import { Service } from "typedi"
+import { Bot } from "../../shared/bot"
 import { TICK_RATE } from "../../shared/constants"
 import { LiveMatch } from "../../shared/live"
 import type { ClientMessage } from "../../shared/protocol"
@@ -40,6 +41,7 @@ export class LiveService {
 
     const match = new LiveMatch(game.match as LiveState)
     const seats = new Map(game.players.map((player) => [player.userId, player.seat]))
+    const bots = game.players.filter((player) => player.bot).map((player) => ({ seat: player.seat, bot: new Bot() }))
     let last = performance.now()
     let pending = 0
     let ticks = 0
@@ -49,6 +51,7 @@ export class LiveService {
       last = now
       while (pending >= TICK_MS && this.running.get(gameId)?.match === match) {
         pending -= TICK_MS
+        for (const { seat, bot } of bots) this.stepBot(match, seat, bot)
         this.handle(gameId, match, match.step())
         ticks++
         if (!this.running.has(gameId)) break
@@ -63,7 +66,17 @@ export class LiveService {
     const running = this.running.get(gameId)
     const seat = running?.seats.get(userId)
     if (!running || seat === undefined) return
-    const { match } = running
+    this.apply(running.match, seat, message)
+  }
+
+  private stepBot(match: LiveMatch, seat: number, bot: Bot): void {
+    const { bears, crates, ammo, waterLevel, wind, countdown } = match.snapshot()
+    if (countdown > 0) return
+    const view = { terrain: match.terrain, waterLevel, wind, bears, crates, bear: bears[seat]!, grenades: ammo[seat] ?? 0 }
+    for (const message of bot.step(view)) this.apply(match, seat, message)
+  }
+
+  private apply(match: LiveMatch, seat: number, message: ClientMessage): void {
     if (message.type === "input") match.setInput(seat, message.left === true, message.right === true)
     else if (message.type === "jump") match.jump(seat)
     else if (message.type === "aim") match.setAim(seat, message)

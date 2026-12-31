@@ -35,7 +35,9 @@ export function Home({ user, providers, onError }: Props) {
     request.then((game) => navigate(`/game/${game.id}`), (error: Error) => onError(error.message))
 
   const myTurn = (game: GameSummary) => game.players.find((player) => player.userId === user.id)?.seat === game.turnSeat
-  const rank = (game: GameSummary) => (game.status === "playing" ? (myTurn(game) || game.mode === "live" ? 0 : 1) : game.status === "lobby" ? 2 : 3)
+  // Bots play once someone is watching, so such a game is waiting for us to open it.
+  const botTurn = (game: GameSummary) => game.players.some((player) => player.bot && player.seat === game.turnSeat)
+  const rank = (game: GameSummary) => (game.status === "playing" ? (myTurn(game) || botTurn(game) || game.mode === "live" ? 0 : 1) : game.status === "lobby" ? 2 : 3)
   const sorted = [...games].sort((a, b) => rank(a) - rank(b) || b.updatedAt - a.updatedAt)
 
   return (
@@ -97,7 +99,7 @@ export function Home({ user, providers, onError }: Props) {
                       <Chip key={player.userId} size="small" label={player.name} sx={{ bgcolor: TEAM_COLORS[player.seat], color: "white" }} />
                     ))}
                   </Stack>
-                  <Status game={game} user={user} myTurn={myTurn(game)} />
+                  <Status game={game} user={user} myTurn={myTurn(game)} botTurn={botTurn(game)} />
                 </Stack>
               </CardContent>
             </CardActionArea>
@@ -110,9 +112,10 @@ export function Home({ user, providers, onError }: Props) {
   )
 }
 
-function Status({ game, user, myTurn }: { game: GameSummary; user: User; myTurn: boolean }) {
+function Status({ game, user, myTurn, botTurn }: { game: GameSummary; user: User; myTurn: boolean; botTurn: boolean }) {
   if (game.status === "lobby") return <Chip label={`Väntar · ${game.code}`} />
   if (game.status === "playing" && game.mode === "live") return <Chip color="secondary" label="Live pågår" />
+  if (game.status === "playing" && botTurn) return <Chip color="secondary" label="Botens tur" />
   if (game.status === "playing") return myTurn ? <Chip color="secondary" label="Din tur!" /> : <Chip variant="outlined" label="Deras tur" />
   const me = game.players.find((player) => player.userId === user.id)
   return <Chip variant="outlined" label={game.winnerSeat === null ? "Oavgjort" : game.winnerSeat === me?.seat ? "Du vann 🏆" : "Förlust"} />

@@ -273,31 +273,36 @@ export function stepRocket(world: World, rocket: Projectile, wind: number, bears
   return "flying"
 }
 
+/** How hard an explosion hits a toy. Force and damage are 0 out of reach. */
+export function blast(at: { x: number; y: number; weapon?: Weapon }, bear: Bear): { dx: number; dy: number; distance: number; force: number; damage: number } {
+  const grenade = at.weapon === "grenade"
+  const dx = bear.x - at.x
+  const dy = bear.y - C.BEAR_HEIGHT / 2 - at.y
+  const distance = Math.sqrt(dx * dx + dy * dy)
+  const reach = (grenade ? C.GRENADE_RADIUS : C.ROCKET_RADIUS) + 16
+  if (distance >= reach) return { dx, dy, distance, force: 0, damage: 0 }
+  const force = 1 - Math.max(0, distance - 12) / (reach - 12)
+  return { dx, dy, distance, force, damage: Math.max(1, Math.round((grenade ? C.GRENADE_DAMAGE : C.ROCKET_DAMAGE) * force)) }
+}
+
 /** Carves a crater and throws toys around. The caller stores the crater. */
-export function explode(world: World, at: Projectile | { x: number; y: number }, bears: Bear[]): Explosion {
-  const grenade = "weapon" in at && at.weapon === "grenade"
+export function explode(world: World, at: { x: number; y: number; weapon?: Weapon }, bears: Bear[]): Explosion {
   const x = Math.round(at.x)
   const y = Math.round(at.y)
-  const r = grenade ? C.GRENADE_RADIUS : C.ROCKET_RADIUS
+  const r = at.weapon === "grenade" ? C.GRENADE_RADIUS : C.ROCKET_RADIUS
   world.terrain.carve({ x, y, r })
 
   const hits: Explosion["hits"] = []
   for (const bear of bears) {
     if (!bear.alive || bear.shield) continue
-    const dx = bear.x - x
-    const dy = bear.y - C.BEAR_HEIGHT / 2 - y
-    const distance = Math.sqrt(dx * dx + dy * dy)
-    const reach = r + 16
-    if (distance >= reach) continue
-
-    const force = 1 - Math.max(0, distance - 12) / (reach - 12)
+    const { dx, dy, distance, force, damage } = blast({ x, y, weapon: at.weapon }, bear)
+    if (damage === 0) continue
     const length = distance || 1
     bear.grounded = false
     bear.hook = null
     world.jumpers.delete(bear.id)
     bear.vx += (dx / length) * force * 7
     bear.vy += (dy / length) * force * 5 - force * 4
-    const damage = Math.max(1, Math.round((grenade ? C.GRENADE_DAMAGE : C.ROCKET_DAMAGE) * force))
     hits.push({ bearId: bear.id, damage })
     hurt(bear, damage)
   }
